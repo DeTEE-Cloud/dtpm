@@ -1,12 +1,12 @@
 filesystem:
   - path: /bin/myprogram
-    content: <base64-encoded-content>
+    content: !path "/bin/myprogram"
   - path: /etc/mysql.config
-    content: <base64-encoded-content>
+    content: !data "<base64-encoded-content>"
   - path: /root/.ssh/certs/key
-    content: <base64-encoded-content>
+    content: !data "<base64-encoded-content>"
   - path: /root/.ssh/certs/cert
-    content: <base64-encoded-content>
+    content: !path "/bin/myprogram"
 environment:
   - name: DETEE_DIR
     value: /bin/.detee
