@@ -1,0 +1,23 @@
+filesystem:
+  - path: /bin/myprogram
+    content: <base64-encoded-content>
+  - path: /etc/mysql.config
+    content: <base64-encoded-content>
+  - path: /root/.ssh/certs/key
+    content: <base64-encoded-content>
+  - path: /root/.ssh/certs/cert
+    content: <base64-encoded-content>
+environment:
+  - name: DETEE_DIR
+    value: /bin/.detee
+  - name: MYSQL_USERNAME
+    value: nmohammed
+  - name: MYSQL_PASSWORD
+    value: amazing-password@134#
+child_processes:
+  - path: /bin/mysql
+    arguments: "-u ${MYSQL_USERNAME} -r"
+  - path: /bin/myprogram
+    arguments: ""
+
+# ... stuff like synchronization, replication and the rest will be defined later
