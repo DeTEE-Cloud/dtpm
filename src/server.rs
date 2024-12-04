@@ -1,0 +1,61 @@
+use core::str;
+use std::net::SocketAddr;
+
+use actix_web::{web, App, HttpServer};
+use ratls::prelude::*;
+
+use crate::config::Config;
+
+pub async fn http_init() -> Result<(), Box<dyn std::error::Error>> {
+    // env_logger::init_from_env(env_logger::Env::default().default_filter_or("trace"));
+
+    let mrsigner_hex = "83E8A0C3ED045D9747ADE06C3BFC70FCA661A4A65FF79A800223621162A88B76";
+    let mut mrsigner = [0u8; 32];
+    hex::decode_to_slice(mrsigner_hex, &mut mrsigner)?;
+
+    let allowed_pubkeys = vec![hex::decode(
+        "2449076FFDCF4C725B3642A07CE67CC9CA742F1EE1FF7B4A38BC299453C7A768",
+    )?];
+
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+
+    HttpServer::new(|| {
+        App::new().service(
+            web::scope("*")
+                .route("/", web::get().to(index))
+                .route("/config", web::post().to(submit_config)),
+        )
+    })
+    .bind_ratls(
+        SocketAddr::from(([0, 0, 0, 0], 8001)),
+        RaTlsConfig::new()
+            .allow_instance_measurement(InstanceMeasurement::new().with_mrsigners(vec![mrsigner]))
+            // .allow_instance_measurement(InstanceMeasurement::new().with_current_mrenclave()?)
+            .allow_cert_pubkeys(allowed_pubkeys),
+    )?
+    // .bind(SocketAddr::from(([0, 0, 0, 0], 8001)))?
+    .run()
+    .await?;
+
+    Ok(())
+}
+
+// curl -X POST http://localhost:8001/config -T test_config.yaml
+async fn submit_config(data: web::Bytes) -> String {
+    if !data.is_ascii() {
+        return "Invalid data".to_string();
+    }
+
+    let raw_string = str::from_utf8(&data).unwrap();
+
+    println!("{:?}", &raw_string);
+    let config = serde_yml::from_str::<Config>(&raw_string).unwrap();
+    let parsed_string = serde_yml::to_string(&config).unwrap();
+    println!("{}", &parsed_string);
+
+    parsed_string
+}
+
+async fn index() -> String {
+    "Hello world!".to_string()
+}

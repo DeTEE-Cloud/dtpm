@@ -1,14 +1,16 @@
 mod config;
 mod error;
+mod server;
 
-use config::Config;
+// use config::Config;
 
-fn main() {
+#[tokio::main]
+async fn main() {
     println!("Detee manager");
 
-    let config_file_name = "test_config.yaml";
+    // let config_file_name = "test_config.yaml";
+    // let config = Config::from_path(config_file_name).unwrap();
+    // println!("Config: {:#?}", config);
 
-    let config = Config::from_path(config_file_name).unwrap();
-
-    println!("Config: {:#?}", config);
+    server::http_init().await.unwrap();
 }
