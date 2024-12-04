@@ -48,7 +48,8 @@ impl Config {
         Ok(serde_yml::from_str(&config_str)?)
     }
 
-    pub fn _print_sample() {
+    #[allow(dead_code)]
+    pub fn print_sample() {
         println!(
             "{}",
             serde_yml::to_string(&Config {
@@ -60,5 +61,26 @@ impl Config {
             })
             .unwrap()
         );
+    }
+
+    /// validating the config fs is only have base64 encoded data
+    pub fn validate_config_and_save(&self) -> Result<(), ManagerError> {
+        if self
+            .filesystem
+            .iter()
+            .any(|fs_entry| matches!(fs_entry.content, FileContent::Path(_)))
+        {
+            return Err(ManagerError::Config(
+                "Config filesystem contains path content".to_string(),
+            ));
+        }
+
+        let config_file_save_path = "./target/config.yaml";
+
+        // write the config to a file
+        let config_str = serde_yml::to_string(&self)?;
+        std::fs::write(config_file_save_path, config_str)?;
+
+        Ok(())
     }
 }

@@ -44,19 +44,21 @@ pub async fn http_init() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 // curl -X POST http://localhost:8001/config -T test_config.yaml
-async fn submit_config(data: web::Bytes) -> String {
+async fn submit_config(data: web::Bytes) -> Result<String, Box<dyn std::error::Error>> {
     if !data.is_ascii() {
-        return "Invalid data".to_string();
+        return Err("Invalid data".into());
     }
 
-    let raw_string = str::from_utf8(&data).unwrap();
+    let raw_string = str::from_utf8(&data)?;
 
-    println!("{:?}", &raw_string);
-    let config = serde_yml::from_str::<Config>(raw_string).unwrap();
-    let parsed_string = serde_yml::to_string(&config).unwrap();
-    println!("{}", &parsed_string);
+    let config = serde_yml::from_str::<Config>(raw_string)?;
 
-    parsed_string
+    if let Err(er) = config.validate_config_and_save() {
+        println!("{:?}", er);
+        return Err("invalid config found".into());
+    };
+
+    Ok("Ok".to_string())
 }
 
 async fn index() -> String {
