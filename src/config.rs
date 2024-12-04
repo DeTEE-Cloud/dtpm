@@ -42,6 +42,7 @@ pub struct Config {
 }
 
 impl Config {
+    #[allow(dead_code)]
     pub fn from_path(path: &str) -> Result<Self, ManagerError> {
         let config_str = std::fs::read_to_string(path)?;
         Ok(serde_yml::from_str(&config_str)?)
