@@ -75,7 +75,7 @@ impl Config {
             ));
         }
 
-        let config_file_save_path = "./target/config.yaml";
+        let config_file_save_path = "/host/config.yaml";
 
         // write the config to a file
         let config_str = serde_yml::to_string(&self)?;

@@ -6,7 +6,7 @@ mod server;
 
 #[tokio::main]
 async fn main() {
-    println!("Detee manager");
+    println!("Detee manager running");
 
     // let config_file_name = "test_config.yaml";
     // let config = Config::from_path(config_file_name).unwrap();

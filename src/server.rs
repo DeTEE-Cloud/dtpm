@@ -12,15 +12,9 @@ use crate::config::Config;
 pub async fn http_init() -> Result<(), Box<dyn std::error::Error>> {
     // env_logger::init_from_env(env_logger::Env::default().default_filter_or("trace"));
 
-    // let mrsigner_hex = "83E8A0C3ED045D9747ADE06C3BFC70FCA661A4A65FF79A800223621162A88B76";
-    // let mut mrsigner = [0u8; 32];
-    // hex::decode_to_slice(mrsigner_hex, &mut mrsigner)?;
-
     let allowed_pubkeys = vec![hex::decode(
         "7997DABC3688DCC5A6F49FA2C08BCF7C3FDA2F8613936943AE1DF8180F5D71A9",
     )?];
-
-    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
 
     HttpServer::new(|| {
         App::new().service(
@@ -30,13 +24,9 @@ pub async fn http_init() -> Result<(), Box<dyn std::error::Error>> {
         )
     })
     .bind_ratls(
-        SocketAddr::from(([0, 0, 0, 0], 8001)),
-        RaTlsConfig::new()
-            // .allow_instance_measurement(InstanceMeasurement::new().with_mrsigners(vec![mrsigner]))
-            // .allow_instance_measurement(InstanceMeasurement::new().with_current_mrenclave()?)
-            .allow_cert_pubkeys(allowed_pubkeys),
+        SocketAddr::from(([0, 0, 0, 0], 8010)),
+        RaTlsConfig::new().allow_cert_pubkeys(allowed_pubkeys),
     )?
-    // .bind(SocketAddr::from(([0, 0, 0, 0], 8001)))?
     .run()
     .await?;
 
