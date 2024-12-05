@@ -1,3 +1,4 @@
+use detee_sgx::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::error::ManagerError;
@@ -51,7 +52,7 @@ impl Config {
     #[allow(dead_code)]
     pub fn print_sample() {
         println!(
-            "{}",
+            "{:?}",
             serde_yml::to_string(&Config {
                 filesystem: vec![FileEntry {
                     path: "/etc/hostname".to_string(),
@@ -59,7 +60,6 @@ impl Config {
                 }],
                 ..Default::default()
             })
-            .unwrap()
         );
     }
 
@@ -78,8 +78,10 @@ impl Config {
         let config_file_save_path = "/host/config.yaml";
 
         // write the config to a file
-        let config_str = serde_yml::to_string(&self)?;
-        std::fs::write(config_file_save_path, config_str)?;
+        let config_bytes = serde_yml::to_string(&self)?.as_bytes().to_vec();
+        let sealed_content =
+            SealingConfig::with_policy(SealingKeyPolicy::MrSigner)?.seal_data(config_bytes)?;
+        std::fs::write(config_file_save_path, sealed_content)?;
 
         Ok(())
     }

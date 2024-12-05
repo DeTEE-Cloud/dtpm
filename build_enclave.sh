@@ -21,9 +21,8 @@ targets:
     copy:
       - files:
         - /opt/occlum/toolchains/dcap_lib/musl/libocclum_dcap.so.0.1.0
+        - /opt/occlum/toolchains/utils_lib/musl/libocclum_utils.so.0.1.0
 EOF
-
-        # - /opt/occlum/toolchains/utils_lib/musl/libocclum_utils.so.0.1.0
 
 occlum init && rm -rf image
 cp ../Occlum.json ./

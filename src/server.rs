@@ -2,7 +2,7 @@ use core::str;
 use std::net::SocketAddr;
 
 use actix_web::{web, App, HttpServer};
-use ratls::prelude::*;
+use detee_sgx::prelude::*;
 
 use crate::config::Config;
 

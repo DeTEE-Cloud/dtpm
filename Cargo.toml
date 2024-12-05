@@ -6,7 +6,7 @@ edition = "2021"
 [dependencies]
 serde = { version = "1.0.215", features = ["derive"] }
 serde_yml = "0.0.12"
-ratls = { git = "ssh://git@gitea.detee.cloud/noormohammedb/detee-sgx" , branch = "hybrid-quote-verification", features = ["ratls", "dcap", "actix-web"], package = "detee-sgx"}
+detee-sgx = { git = "ssh://git@gitea.detee.cloud/noormohammedb/detee-sgx" , branch = "hybrid-quote-verification", features = ["ratls", "dcap", "actix-web", "sealing"] }
 rustls = "0.23.19"
 actix-web = "4.9.0"
 tokio = { version = "1.42.0", features = ["macros", "rt-multi-thread"] }

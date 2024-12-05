@@ -6,6 +6,7 @@ pub enum ManagerError {
     IoError(std::io::Error),
     Config(String),
     Serde(serde_yml::Error),
+    Sgx(detee_sgx::SgxError),
 }
 
 impl fmt::Display for ManagerError {
@@ -14,6 +15,7 @@ impl fmt::Display for ManagerError {
             ManagerError::IoError(e) => write!(f, "IO error: {}", e),
             ManagerError::Config(e) => write!(f, "ConfigError error: {}", e),
             ManagerError::Serde(e) => write!(f, "Serde error: {}", e),
+            ManagerError::Sgx(e) => write!(f, "Sgx error: {}", e),
         }
     }
 }
@@ -23,6 +25,7 @@ impl Error for ManagerError {
         match self {
             ManagerError::IoError(e) => Some(e),
             ManagerError::Serde(e) => Some(e),
+            ManagerError::Sgx(e) => Some(e),
             _ => None,
         }
     }
@@ -37,5 +40,11 @@ impl From<std::io::Error> for ManagerError {
 impl From<serde_yml::Error> for ManagerError {
     fn from(e: serde_yml::Error) -> Self {
         ManagerError::Serde(e)
+    }
+}
+
+impl From<detee_sgx::SgxError> for ManagerError {
+    fn from(e: detee_sgx::SgxError) -> Self {
+        ManagerError::Sgx(e)
     }
 }
