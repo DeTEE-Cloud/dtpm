@@ -17,11 +17,13 @@ pub async fn http_init() -> Result<(), Box<dyn std::error::Error>> {
     )?];
 
     HttpServer::new(|| {
-        App::new().service(
-            web::scope("*")
-                .route("/", web::get().to(index))
-                .route("/config", web::post().to(submit_config)),
-        )
+        App::new()
+            .app_data(web::PayloadConfig::new(5 * 1024 * 1024))
+            .service(
+                web::scope("*")
+                    .route("/", web::get().to(index))
+                    .route("/config", web::post().to(submit_config)),
+            )
     })
     .bind_ratls(
         SocketAddr::from(([0, 0, 0, 0], 8001)),
@@ -40,6 +42,7 @@ async fn submit_config(data: web::Bytes) -> Result<String, Box<dyn std::error::E
     }
     log::info!("Received config");
     log::debug!("{:?}", data);
+    println!("Received new config");
 
     let raw_string = str::from_utf8(&data)?;
 
@@ -51,6 +54,7 @@ async fn submit_config(data: web::Bytes) -> Result<String, Box<dyn std::error::E
     };
 
     config.load_to_enclave()?;
+    let _ = config.spawn_child_processes();
 
     Ok("Ok".to_string())
 }

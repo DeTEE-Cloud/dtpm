@@ -1,7 +1,8 @@
 use config::Config;
 
-mod config;
-mod error;
+pub mod config;
+pub mod error;
+pub mod manager;
 mod server;
 
 // use config::Config;
@@ -15,8 +16,9 @@ async fn main() {
 
     match Config::read_and_unseal_config() {
         Ok(config) => {
-            println!("unsealed config: {:?}", config);
+            println!("unsealed config");
             let _ = config.load_to_enclave();
+            let _ = config.spawn_child_processes();
         }
         Err(e) => {
             println!("Error loading config: {:?}", e);
