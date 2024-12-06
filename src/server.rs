@@ -24,7 +24,7 @@ pub async fn http_init() -> Result<(), Box<dyn std::error::Error>> {
         )
     })
     .bind_ratls(
-        SocketAddr::from(([0, 0, 0, 0], 8010)),
+        SocketAddr::from(([0, 0, 0, 0], 8001)),
         RaTlsConfig::new().allow_cert_pubkeys(allowed_pubkeys),
     )?
     .run()
@@ -38,6 +38,8 @@ async fn submit_config(data: web::Bytes) -> Result<String, Box<dyn std::error::E
     if !data.is_ascii() {
         return Err("Invalid data".into());
     }
+    log::info!("Received config");
+    log::debug!("{:?}", data);
 
     let raw_string = str::from_utf8(&data)?;
 
@@ -47,6 +49,8 @@ async fn submit_config(data: web::Bytes) -> Result<String, Box<dyn std::error::E
         println!("{:?}", er);
         return Err("invalid config found".into());
     };
+
+    config.load_to_enclave()?;
 
     Ok("Ok".to_string())
 }

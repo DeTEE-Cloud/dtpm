@@ -1,7 +1,8 @@
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use detee_sgx::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::error::ManagerError;
+use crate::{error::ManagerError, CONFIG_PATH};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum FileContent {
@@ -65,24 +66,48 @@ impl Config {
 
     /// validating the config fs is only have base64 encoded data
     pub fn validate_config_and_save(&self) -> Result<(), ManagerError> {
+        log::trace!("Validating config");
         if self
             .filesystem
             .iter()
             .any(|fs_entry| matches!(fs_entry.content, FileContent::Path(_)))
         {
+            log::trace!("found path content in config");
             return Err(ManagerError::Config(
                 "Config filesystem contains path content".to_string(),
             ));
         }
 
-        let config_file_save_path = "/host/config.yaml";
+        log::info!("Config validated");
 
         // write the config to a file
         let config_bytes = serde_yml::to_string(&self)?.as_bytes().to_vec();
         let sealed_content =
             SealingConfig::with_policy(SealingKeyPolicy::MrSigner)?.seal_data(config_bytes)?;
-        std::fs::write(config_file_save_path, sealed_content)?;
+        std::fs::write(CONFIG_PATH, sealed_content)?;
+        log::info!("Config sealed and saved to {:?}", CONFIG_PATH);
 
+        Ok(())
+    }
+
+    pub fn read_and_unseal_config() -> Result<Self, ManagerError> {
+        let sealed_content = std::fs::read(CONFIG_PATH)?;
+        let config_bytes =
+            SealingConfig::with_policy(SealingKeyPolicy::MrSigner)?.un_seal_data(sealed_content)?;
+        Ok(serde_yml::from_slice(&config_bytes)?)
+    }
+
+    pub fn load_to_enclave(self) -> Result<(), ManagerError> {
+        log::info!("Loading config to enclave");
+        for entry in self.filesystem {
+            if let FileContent::Data(data) = entry.content {
+                let data = BASE64.decode(data).map_err(|e| {
+                    ManagerError::Config(format!("Error decoding base64 data: {:?}", e))
+                })?;
+                log::trace!("Writing to {:?}", entry.path);
+                std::fs::write(&entry.path, &data)?;
+            }
+        }
         Ok(())
     }
 }
