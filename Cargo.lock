@@ -542,29 +542,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "detee-manager"
-version = "0.1.0"
-dependencies = [
- "base64",
- "detee-sgx",
- "env_logger",
- "hex",
- "hyper",
- "hyper-util",
- "log",
- "prost",
- "rustls",
- "serde",
- "serde_yml",
- "tokio",
- "tokio-rustls",
- "tonic",
- "tonic-build",
- "tower 0.5.1",
- "tower-http",
-]
-
-[[package]]
 name = "detee-sgx"
 version = "0.1.0"
 source = "git+ssh://git@gitea.detee.cloud/noormohammedb/detee-sgx?branch=hybrid-quote-verification#bae5c0ae3ae05c171594a001484a5eb106d4538d"
@@ -610,6 +587,29 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn",
+]
+
+[[package]]
+name = "dtpm"
+version = "0.1.0"
+dependencies = [
+ "base64",
+ "detee-sgx",
+ "env_logger",
+ "hex",
+ "hyper",
+ "hyper-util",
+ "log",
+ "prost",
+ "rustls",
+ "serde",
+ "serde_yml",
+ "tokio",
+ "tokio-rustls",
+ "tonic",
+ "tonic-build",
+ "tower 0.5.1",
+ "tower-http",
 ]
 
 [[package]]

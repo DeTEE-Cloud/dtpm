@@ -1,5 +1,5 @@
 [package]
-name = "detee-manager"
+name = "dtpm"
 version = "0.1.0"
 edition = "2021"
 

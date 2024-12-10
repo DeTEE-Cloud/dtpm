@@ -4,7 +4,7 @@ set -e
 EXEC=$1
 
 occlum-cargo build --release 
-strip target/x86_64-unknown-linux-musl/release/detee-manager
+strip target/x86_64-unknown-linux-musl/release/dtpm
 
 
 rm -rf manager_instance && mkdir manager_instance && cd manager_instance
@@ -16,7 +16,7 @@ targets:
   - target: /bin
     copy:
       - files:
-        - ../target/x86_64-unknown-linux-musl/release/detee-manager
+        - ../target/x86_64-unknown-linux-musl/release/dtpm
   - target: /lib
     copy:
       - files:
@@ -33,5 +33,5 @@ occlum build --sign-key ../signing_key.pem
 occlum package manager.tar.gz;
 
 if [ "$EXEC" == "--run" ]; then
-    occlum run /bin/detee-manager
+    occlum run /bin/dtpm
 fi
