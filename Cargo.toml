@@ -6,11 +6,20 @@ edition = "2021"
 [dependencies]
 serde = { version = "1.0.215", features = ["derive"] }
 serde_yml = "0.0.12"
-detee-sgx = { git = "ssh://git@gitea.detee.cloud/noormohammedb/detee-sgx" , branch = "hybrid-quote-verification", features = ["ratls", "dcap", "actix-web", "sealing"] }
+detee-sgx = { git = "ssh://git@gitea.detee.cloud/noormohammedb/detee-sgx" , branch = "hybrid-quote-verification", features = ["ratls", "dcap", "sealing"] }
 rustls = "0.23.19"
-actix-web = "4.9.0"
 tokio = { version = "1.42.0", features = ["macros", "rt-multi-thread"] }
 hex = "0.4.3"
 env_logger = "0.11.5"
 log = "0.4.22"
 base64 = "0.22.1"
+tonic = "0.12.3"
+hyper = "1.5.1"
+hyper-util = "0.1.10"
+tokio-rustls = "0.26.1"
+tower = "0.5.1"
+tower-http = "0.6.2"
+prost = "0.13.4"
+
+[build-dependencies]
+tonic-build = "0.12.3"

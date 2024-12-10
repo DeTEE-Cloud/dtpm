@@ -4,11 +4,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::{error::ManagerError, manager::ProcessManager, CONFIG_PATH};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, prost::Oneof)]
 pub enum FileContent {
     #[serde(rename = "path")]
+    #[prost(string, tag = "2")]
     Path(String),
     #[serde(rename = "data")]
+    #[prost(string, tag = "3")]
     Data(String),
 }
 
@@ -18,28 +20,37 @@ impl Default for FileContent {
     }
 }
 
-#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, prost::Message)]
 pub struct FileEntry {
+    #[prost(string, tag = "1")]
     pub path: String,
-    pub content: FileContent,
+    #[prost(oneof = "FileContent", tags = "2, 3")]
+    pub content: Option<FileContent>,
 }
 
-#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, prost::Message)]
 pub struct EnvironmentEntry {
+    #[prost(string, tag = "1")]
     pub name: String,
+    #[prost(string, tag = "2")]
     pub value: String,
 }
 
-#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, prost::Message)]
 pub struct ChildProcess {
+    #[prost(string, tag = "1")]
     pub path: String,
+    #[prost(string, tag = "2")]
     pub arguments: String,
 }
 
-#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, prost::Message)]
 pub struct Config {
+    #[prost(message, repeated, tag = "1")]
     pub filesystem: Vec<FileEntry>,
+    #[prost(message, repeated, tag = "2")]
     pub environment: Vec<EnvironmentEntry>,
+    #[prost(message, repeated, tag = "3")]
     pub child_processes: Vec<ChildProcess>,
 }
 
@@ -57,7 +68,7 @@ impl Config {
             serde_yml::to_string(&Config {
                 filesystem: vec![FileEntry {
                     path: "/etc/hostname".to_string(),
-                    content: FileContent::Data("foo".to_string()),
+                    content: Some(FileContent::Data("foo".to_string())),
                 }],
                 ..Default::default()
             })
@@ -70,7 +81,7 @@ impl Config {
         if self
             .filesystem
             .iter()
-            .any(|fs_entry| matches!(fs_entry.content, FileContent::Path(_)))
+            .any(|fs_entry| matches!(fs_entry.content, Some(FileContent::Path(_))))
         {
             log::trace!("found path content in config");
             return Err(ManagerError::Config(
@@ -100,7 +111,7 @@ impl Config {
     pub fn load_to_enclave(&self) -> Result<(), ManagerError> {
         log::info!("Loading config to enclave");
         for entry in &self.filesystem {
-            if let FileContent::Data(data) = &entry.content {
+            if let Some(FileContent::Data(data)) = &entry.content {
                 let data = BASE64.decode(data).map_err(|e| {
                     ManagerError::Config(format!("Error decoding base64 data: {:?}", e))
                 })?;

@@ -48,3 +48,9 @@ impl From<detee_sgx::SgxError> for ManagerError {
         ManagerError::Sgx(e)
     }
 }
+
+impl From<ManagerError> for tonic::Status {
+    fn from(e: ManagerError) -> Self {
+        tonic::Status::internal(e.to_string())
+    }
+}

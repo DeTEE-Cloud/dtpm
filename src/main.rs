@@ -26,5 +26,5 @@ async fn main() {
         }
     };
 
-    server::http_init().await.unwrap();
+    server::server_init().await.unwrap();
 }
