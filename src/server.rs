@@ -148,4 +148,18 @@ impl ConfigManagerPB for ManagerServer {
             status: "Ok".to_string(),
         }))
     }
+
+    async fn get_config(
+        &self,
+        _: tonic::Request<pb::Empty>,
+    ) -> Result<tonic::Response<ManagerConfigPb>, tonic::Status> {
+        if let Some(current_config) = self.dtpm_state.lock().await.manager_config.clone() {
+            let raw_config = &current_config.encode_to_vec()[..];
+            let current_config = ManagerConfigPb::decode(raw_config)
+                .map_err(|e| tonic::Status::internal(format!("Decode error: {}", e)))?;
+            Ok(tonic::Response::new(current_config))
+        } else {
+            Err(tonic::Status::internal("No config found"))
+        }
+    }
 }
