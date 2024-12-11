@@ -2,7 +2,7 @@ use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use detee_sgx::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::{error::ManagerError, manager::ProcessManager, CONFIG_PATH};
+use crate::{error::ManagerError, CONFIG_PATH};
 
 #[derive(Clone, Serialize, Deserialize, prost::Oneof)]
 pub enum FileContent {
@@ -101,6 +101,7 @@ impl Config {
         Ok(())
     }
 
+    // read the sealed config from /host
     pub fn read_and_unseal_config() -> Result<Self, ManagerError> {
         let sealed_content = std::fs::read(CONFIG_PATH)?;
         let config_bytes =
@@ -108,6 +109,7 @@ impl Config {
         Ok(serde_yml::from_slice(&config_bytes)?)
     }
 
+    // loading the program into the enclave
     pub fn load_to_enclave(&self) -> Result<(), ManagerError> {
         log::info!("Loading config to enclave");
         for entry in &self.filesystem {
@@ -115,22 +117,10 @@ impl Config {
                 let data = BASE64.decode(data).map_err(|e| {
                     ManagerError::Config(format!("Error decoding base64 data: {:?}", e))
                 })?;
-                log::trace!("Writing to {:?}", entry.path);
+                log::info!("Writing to {:?}", entry.path);
                 std::fs::write(&entry.path, &data)?;
             }
         }
-        Ok(())
-    }
-
-    pub fn spawn_child_processes(&self) -> Result<(), ManagerError> {
-        log::info!("Spawning child processes");
-        let paths = self
-            .child_processes
-            .iter()
-            .map(|ele| ele.path.clone())
-            .collect::<Vec<String>>();
-        let mgr = ProcessManager::spawn_processes(&paths).unwrap();
-        dbg!(mgr);
         Ok(())
     }
 }
