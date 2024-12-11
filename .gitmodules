@@ -1,0 +1,3 @@
+[submodule "detee-shared"]
+	path = detee-shared
+	url = git@gitea.detee.cloud:noormohammedb/detee-shared

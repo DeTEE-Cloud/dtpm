@@ -1,5 +1,6 @@
 use detee_sgx::prelude::*;
 use detee_sgx::RaTlsConfigBuilder;
+use detee_shared::config::Config;
 use hyper::server::conn::http2::Builder;
 use hyper_util::rt::TokioExecutor;
 use hyper_util::rt::TokioIo;
@@ -16,7 +17,7 @@ use tonic::service::Routes;
 use tower::ServiceBuilder;
 use tower::ServiceExt;
 
-use crate::config::Config;
+use crate::config::DtpmExt;
 use crate::manager::ProcessManager;
 
 pub mod pb {

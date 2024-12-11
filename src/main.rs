@@ -1,4 +1,4 @@
-use config::Config;
+use detee_shared::config::Config;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
@@ -6,6 +6,8 @@ pub mod config;
 pub mod error;
 pub mod manager;
 mod server;
+
+use config::DtpmExt;
 
 const CONFIG_PATH: &str = "/host/manager_config.yaml";
 

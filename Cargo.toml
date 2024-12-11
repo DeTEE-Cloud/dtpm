@@ -21,5 +21,8 @@ tower = "0.5.1"
 tower-http = "0.6.2"
 prost = "0.13.4"
 
+detee-shared = { path = "./detee-shared" }
+# detee-shared = { git = "ssh://git@gitea.detee.cloud/noormohammedb/detee-shared" }
+
 [build-dependencies]
 tonic-build = "0.12.3"

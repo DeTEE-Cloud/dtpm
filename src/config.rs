@@ -1,82 +1,18 @@
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use detee_sgx::prelude::*;
-use serde::{Deserialize, Serialize};
+
+use detee_shared::config::{Config, FileContent};
 
 use crate::{error::ManagerError, CONFIG_PATH};
 
-#[derive(Clone, Serialize, Deserialize, prost::Oneof)]
-pub enum FileContent {
-    #[serde(rename = "path")]
-    #[prost(string, tag = "2")]
-    Path(String),
-    #[serde(rename = "data")]
-    #[prost(string, tag = "3")]
-    Data(String),
+pub trait DtpmExt: Sized {
+    fn validate_config_and_save(&self) -> Result<(), ManagerError>;
+    fn read_and_unseal_config() -> Result<Self, ManagerError>;
+    fn load_to_enclave(&self) -> Result<(), ManagerError>;
 }
-
-impl Default for FileContent {
-    fn default() -> Self {
-        FileContent::Data("".to_string())
-    }
-}
-
-#[derive(Clone, Serialize, Deserialize, prost::Message)]
-pub struct FileEntry {
-    #[prost(string, tag = "1")]
-    pub path: String,
-    #[prost(oneof = "FileContent", tags = "2, 3")]
-    pub content: Option<FileContent>,
-}
-
-#[derive(Clone, Serialize, Deserialize, prost::Message)]
-pub struct EnvironmentEntry {
-    #[prost(string, tag = "1")]
-    pub name: String,
-    #[prost(string, tag = "2")]
-    pub value: String,
-}
-
-#[derive(Clone, Serialize, Deserialize, prost::Message)]
-pub struct ChildProcess {
-    #[prost(string, tag = "1")]
-    pub path: String,
-    #[prost(string, tag = "2")]
-    pub arguments: String,
-}
-
-#[derive(Clone, Serialize, Deserialize, prost::Message)]
-pub struct Config {
-    #[prost(message, repeated, tag = "1")]
-    pub filesystem: Vec<FileEntry>,
-    #[prost(message, repeated, tag = "2")]
-    pub environment: Vec<EnvironmentEntry>,
-    #[prost(message, repeated, tag = "3")]
-    pub child_processes: Vec<ChildProcess>,
-}
-
-impl Config {
-    #[allow(dead_code)]
-    pub fn from_path(path: &str) -> Result<Self, ManagerError> {
-        let config_str = std::fs::read_to_string(path)?;
-        Ok(serde_yml::from_str(&config_str)?)
-    }
-
-    #[allow(dead_code)]
-    pub fn print_sample() {
-        println!(
-            "{:?}",
-            serde_yml::to_string(&Config {
-                filesystem: vec![FileEntry {
-                    path: "/etc/hostname".to_string(),
-                    content: Some(FileContent::Data("foo".to_string())),
-                }],
-                ..Default::default()
-            })
-        );
-    }
-
+impl DtpmExt for Config {
     /// validating the config fs is only have base64 encoded data
-    pub fn validate_config_and_save(&self) -> Result<(), ManagerError> {
+    fn validate_config_and_save(&self) -> Result<(), ManagerError> {
         log::trace!("Validating config");
         if self
             .filesystem
@@ -102,7 +38,7 @@ impl Config {
     }
 
     // read the sealed config from /host
-    pub fn read_and_unseal_config() -> Result<Self, ManagerError> {
+    fn read_and_unseal_config() -> Result<Self, ManagerError> {
         let sealed_content = std::fs::read(CONFIG_PATH)?;
         let config_bytes =
             SealingConfig::with_policy(SealingKeyPolicy::MrSigner)?.un_seal_data(sealed_content)?;
@@ -110,7 +46,7 @@ impl Config {
     }
 
     // loading the program into the enclave
-    pub fn load_to_enclave(&self) -> Result<(), ManagerError> {
+    fn load_to_enclave(&self) -> Result<(), ManagerError> {
         log::info!("Loading config to enclave");
         for entry in &self.filesystem {
             if let Some(FileContent::Data(data)) = &entry.content {

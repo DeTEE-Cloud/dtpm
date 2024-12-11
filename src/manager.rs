@@ -4,7 +4,7 @@ use std::{
     process::{Child, Command},
 };
 
-use crate::config::Config;
+use detee_shared::config::Config;
 
 #[derive(Debug, Default)]
 pub struct ProcessManager {
@@ -33,7 +33,7 @@ impl ProcessManager {
                 let _ = std::fs::set_permissions(&ele.path, std::fs::Permissions::from_mode(0o755));
                 log::info!("Spawning child process: {:?}", &ele);
                 let child_spawn_result = Command::new(&ele.path)
-                    .arg(&ele.arguments)
+                    .args(&ele.arguments)
                     .envs(env_vars.clone())
                     .spawn();
                 // TODO: wait until it exits and handle state
