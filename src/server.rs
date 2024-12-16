@@ -10,7 +10,7 @@ use rustls::pki_types::CertificateDer;
 use rustls::ServerConfig;
 use std::sync::Arc;
 use tokio::net::TcpListener;
-use tokio::sync::Mutex;
+use tokio::sync::{mpsc, Mutex};
 use tokio_rustls::TlsAcceptor;
 use tonic::body::boxed;
 use tonic::service::Routes;
@@ -18,6 +18,7 @@ use tower::ServiceBuilder;
 use tower::ServiceExt;
 
 use crate::config::DtpmExt;
+use crate::manager::MyChildProcesses;
 use crate::manager::ProcessManager;
 
 pub mod pb {
@@ -135,14 +136,37 @@ impl ConfigManagerPB for ManagerServer {
         let config = Config::decode(&req_config.encode_to_vec()[..]).unwrap();
 
         if let Err(er) = config.validate_config_and_save() {
-            println!("{:?}", er);
+            log::error!("{:?}", er);
             return Err(tonic::Status::internal("invalid config found"));
         };
         config.load_to_enclave()?;
 
         let mut mgr = self.dtpm_state.lock().await;
         mgr.set_config(config);
-        let _ = mgr.spawn_processes();
+
+        // if the child process is already running, abort monitoring and killing all of its child
+        if let Some(abort_channel) = mgr.kill_channel.clone() {
+            let _ = abort_channel.send(()).await;
+            log::info!("Killed all child processes");
+            mgr.kill_all_child().await;
+        }
+
+        let _ = mgr.spawn_processes().await;
+
+        // creating new tokio task for monitoring child processes
+        let env = mgr.env_vars.clone();
+        let child_process = Arc::clone(&mgr.child_processes);
+        let (tx, rx) = mpsc::channel(9);
+        mgr.kill_channel = Some(tx);
+
+        let tokio_monitor_handle = tokio::spawn(async move {
+            let mut child = child_process.lock().await;
+            MyChildProcesses::monitor_processes(&mut child, &env, rx).await;
+            log::info!("Monitor process exiting");
+            drop(child);
+            log::info!("child dropped");
+        });
+        mgr.monitor_handle = Some(tokio_monitor_handle);
 
         Ok(tonic::Response::new(SetConfigResponsePB {
             status: "Ok".to_string(),
