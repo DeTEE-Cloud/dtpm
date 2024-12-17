@@ -130,7 +130,7 @@ impl MyChildProcesses {
         log::info!("Starting to Monitor child processes");
         loop {
             tokio::select! {
-                _ = self.monitor_internal(env_vars) => {
+                _ = self.monitor_uptime_restart_child(env_vars) => {
                     log::trace!("inside monitor_internal select arm");
                 },
                 _ = rx.recv() => {
@@ -142,7 +142,7 @@ impl MyChildProcesses {
         log::info!("Exiting monitor_processes loop");
     }
 
-    async fn monitor_internal(&mut self, env_vars: &HashMap<String, String>) {
+    async fn monitor_uptime_restart_child(&mut self, env_vars: &HashMap<String, String>) {
         let mut restart_actions = Vec::new();
         for (index, process) in self.0.iter_mut().enumerate() {
             // restart policy not set
@@ -152,8 +152,6 @@ impl MyChildProcesses {
                 continue;
             } else if !process.restart_always_or_non_zero_exit
                 && process.exit_code.is_some_and(|code| code == 0)
-            // && !process.exit_code.is_none_or(|code| code != 0)
-            // && !process.exit_code.is_some_and(|code| code == 0)
             {
                 // for restart policy on_non_zero_exit
                 log::info!(
