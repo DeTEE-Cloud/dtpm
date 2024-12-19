@@ -1,13 +1,15 @@
 use detee_shared::config::Config;
 use manager::MyChildProcesses;
 use std::sync::Arc;
-use tokio::sync::{mpsc, Mutex};
+use tokio::sync::{mpsc, RwLock};
 
 pub mod config;
 pub mod error;
 pub mod manager;
 pub mod manager_utils;
-mod server;
+pub mod server;
+
+use crate::manager::ProcessManager;
 
 use config::DtpmExt;
 
@@ -18,19 +20,18 @@ async fn main() {
     env_logger::init_from_env(env_logger::Env::default().default_filter_or("info"));
     println!("Detee manager running");
 
-    let manager = Arc::new(Mutex::new(manager::ProcessManager::default()));
-    let _ = manager.lock().await.measure_initial_disk_usage().await;
+    let manager = Arc::new(RwLock::new(ProcessManager::default()));
+    let _ = manager.write().await.measure_initial_disk_usage().await;
 
     match Config::read_and_unseal_config() {
         Ok(config) => {
             println!("unsealed config");
             let _ = config.load_to_enclave();
-            let mut mgr = manager.lock().await;
-            // let mgr_clone = Arc::clone(&manager);
+            let mut mgr = manager.write().await;
+            let mgr_clone = Arc::clone(&manager);
             tokio::spawn(async move {
                 log::info!("spawning monitor manager");
-                // TODO: fix this deadlock
-                // let _ = mgr_clone.lock().await.monitor_manager().await;
+                let _ = ProcessManager::monitor_manager(mgr_clone).await;
             });
             mgr.set_config(config);
             let _ = mgr.spawn_processes().await;

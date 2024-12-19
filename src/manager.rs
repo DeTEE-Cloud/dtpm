@@ -8,7 +8,8 @@ use std::{
     time::Duration,
 };
 
-use derive_more::derive::{Add, AddAssign};
+use derive_more::derive::{Add, AddAssign as AddAssignDerive};
+use derive_more::AddAssign;
 use detee_shared::config::{Config, RestartPolicyType};
 
 use fs_extra::dir::get_size;
@@ -17,7 +18,7 @@ use tokio::{fs, sync::RwLock};
 use crate::manager_utils::get_cpu_time_clock;
 // use crate::manager_utils::show_if_stats;
 
-#[derive(Debug, Default, Clone, Copy, Add, AddAssign)]
+#[derive(Debug, Default, Clone, Copy, Add, AddAssignDerive)]
 pub struct Resource {
     cpu_time: f64,
     disk_usage: u64,
@@ -44,7 +45,7 @@ pub struct ProcessManager {
     pub manager_config: Option<Config>,
     pub child_processes: Arc<MyChildProcesses>,
     pub env_vars: HashMap<String, String>,
-    total_consumed_resources: Resource,
+    total_consumed_resources: RwLock<Resource>,
     initial_disk_usage: u64, // seal and save it on start
     pub kill_channel: Option<tokio::sync::mpsc::Sender<()>>,
     // metrics
@@ -76,14 +77,15 @@ impl ProcessManager {
         Ok(())
     }
 
-    pub async fn monitor_manager(&mut self) -> Result<(), Box<dyn Error>> {
+    pub async fn monitor_manager(mgr: Arc<RwLock<ProcessManager>>) -> Result<(), Box<dyn Error>> {
         log::info!("Starting to Monitor resource usage");
         loop {
-            self.total_consumed_resources += Self::monitor_resource_usage().await?;
+            let mgr = mgr.read().await;
+            let mut total_consumed_resources = mgr.total_consumed_resources.write().await;
+            total_consumed_resources.add_assign(Self::monitor_resource_usage().await?);
             println!(
                 "Total consumed cpu_time: {:?}",
-                // TODO: lock processmanager and write and release lock on each iteration
-                &self.total_consumed_resources.cpu_time
+                total_consumed_resources.cpu_time
             );
         }
     }
@@ -126,7 +128,7 @@ impl ProcessManager {
         }
 
         let cputime = get_cpu_time_clock();
-        // println!("CPU time (u + k):      {:.6} s", cputime);
+        println!("CPU time (u + k):      {:.6} s", cputime);
 
         // let interfaces = pnet::datalink::interfaces();
         // let iface = interfaces

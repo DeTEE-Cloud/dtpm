@@ -10,7 +10,7 @@ use rustls::pki_types::CertificateDer;
 use rustls::ServerConfig;
 use std::sync::Arc;
 use tokio::net::TcpListener;
-use tokio::sync::{mpsc, Mutex};
+use tokio::sync::{mpsc, RwLock};
 use tokio_rustls::TlsAcceptor;
 use tonic::body::boxed;
 use tonic::service::Routes;
@@ -44,11 +44,11 @@ struct ConnInfo {
 
 #[derive(Default)]
 pub struct ManagerServer {
-    pub dtpm_state: Arc<Mutex<ProcessManager>>,
+    pub dtpm_state: Arc<RwLock<ProcessManager>>,
 }
 
 impl ManagerServer {
-    pub fn init(manager: Arc<Mutex<ProcessManager>>) -> Self {
+    pub fn init(manager: Arc<RwLock<ProcessManager>>) -> Self {
         Self {
             dtpm_state: manager,
         }
@@ -141,7 +141,7 @@ impl ConfigManagerPB for ManagerServer {
         };
         config.load_to_enclave()?;
 
-        let mut mgr = self.dtpm_state.lock().await;
+        let mut mgr = self.dtpm_state.write().await;
         mgr.set_config(config);
 
         // if the child process is already running, abort restart monitoring and killing all of its child
@@ -173,7 +173,7 @@ impl ConfigManagerPB for ManagerServer {
         &self,
         _: tonic::Request<pb::Empty>,
     ) -> Result<tonic::Response<ManagerConfigPb>, tonic::Status> {
-        if let Some(current_config) = self.dtpm_state.lock().await.manager_config.clone() {
+        if let Some(current_config) = self.dtpm_state.read().await.manager_config.clone() {
             let raw_config = &current_config.encode_to_vec()[..];
             let current_config = ManagerConfigPb::decode(raw_config)
                 .map_err(|e| tonic::Status::internal(format!("Decode error: {}", e)))?;
