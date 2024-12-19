@@ -160,11 +160,8 @@ impl ConfigManagerPB for ManagerServer {
         mgr.kill_channel = Some(tx);
 
         let _tokio_monitor_handle = tokio::spawn(async move {
-            let mut child = child_process.write().await;
-            MyChildProcesses::monitor_processes(&mut child, &env, rx).await;
+            MyChildProcesses::monitor_processes(child_process, &env, rx).await;
             log::info!("Monitor process exiting");
-            drop(child);
-            log::info!("child dropped");
         });
 
         Ok(tonic::Response::new(SetConfigResponsePB {

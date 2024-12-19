@@ -14,7 +14,8 @@ use detee_shared::config::{Config, RestartPolicyType};
 use fs_extra::dir::get_size;
 use tokio::{fs, sync::RwLock};
 
-use crate::manager_utils::{get_cpu_time_clock, show_if_stats};
+use crate::manager_utils::get_cpu_time_clock;
+// use crate::manager_utils::show_if_stats;
 
 #[derive(Debug, Default, Clone, Copy, Add, AddAssign)]
 pub struct Resource {
@@ -36,12 +37,12 @@ pub struct MyProcess {
 }
 
 #[derive(Debug, Default)]
-pub struct MyChildProcesses(Vec<MyProcess>);
+pub struct MyChildProcesses(Vec<RwLock<MyProcess>>);
 
 #[derive(Debug, Default)]
 pub struct ProcessManager {
     pub manager_config: Option<Config>,
-    pub child_processes: Arc<RwLock<MyChildProcesses>>,
+    pub child_processes: Arc<MyChildProcesses>,
     pub env_vars: HashMap<String, String>,
     total_consumed_resources: Resource,
     initial_disk_usage: u64, // seal and save it on start
@@ -117,7 +118,7 @@ impl ProcessManager {
         // let _cpuinfo_str = String::from_utf8_lossy(&cpuinfo);
         // dbg!(_cpuinfo_str);
 
-        if let Ok(_meminfo) = fs::read(format!("/proc/self/meminfo")).await {
+        if let Ok(_meminfo) = fs::read("/proc/self/meminfo".to_string()).await {
             // let meminfo_str = String::from_utf8(_meminfo).unwrap();
             // dbg!(&meminfo_str);
             // let lines = meminfo_str.lines().collect::<Vec<&str>>();
@@ -188,11 +189,11 @@ impl ProcessManager {
                     if let Err(e) = Self::spawn_process(&mut process, &env_vars) {
                         log::error!("Failed to spawn process: {:?}", e);
                     }
-                    process
+                    RwLock::new(process)
                 })
-                .collect::<Vec<MyProcess>>();
+                .collect::<Vec<RwLock<MyProcess>>>();
 
-            self.child_processes = Arc::new(RwLock::new(MyChildProcesses(my_processes)));
+            self.child_processes = Arc::new(MyChildProcesses(my_processes));
         }
         Ok(())
     }
@@ -221,11 +222,13 @@ impl ProcessManager {
 
     pub async fn kill_all_child(&mut self) {
         log::info!("Killing all child processes");
-        let mut child_lock = self.child_processes.write().await;
-        log::trace!("got the lock on child_processes mutex: {:?}", &child_lock);
-        for child in child_lock.0.iter_mut() {
-            log::info!("Killing process: {:?}", child.path);
-            if let Some(child_process) = child.process.as_mut() {
+        for child in self.child_processes.0.iter() {
+            let mut child_lock = child.write().await;
+            log::trace!(
+                "got the lock on child process: {:?}; killing",
+                &child_lock.path
+            );
+            if let Some(child_process) = child_lock.process.as_mut() {
                 if let Err(e) = child_process.kill() {
                     log::error!("Error killing process: {:?}", e);
                 }
@@ -236,14 +239,14 @@ impl ProcessManager {
 
 impl MyChildProcesses {
     pub async fn monitor_processes(
-        child_mut: &mut MyChildProcesses,
+        child_mut: Arc<MyChildProcesses>,
         env_vars: &HashMap<String, String>,
         mut rx: tokio::sync::mpsc::Receiver<()>,
     ) {
         log::info!("Starting to Monitor child processes");
         loop {
             tokio::select! {
-                _ = MyChildProcesses::monitor_uptime_restart_child(child_mut, env_vars) => {
+                _ = MyChildProcesses::monitor_uptime_restart_child(Arc::clone(&child_mut), env_vars) => {
                     log::trace!("inside monitor_internal select arm");
                 },
                 _ = rx.recv() => {
@@ -255,14 +258,15 @@ impl MyChildProcesses {
 
         log::info!("Exiting monitor_processes loop");
     }
-
     async fn monitor_uptime_restart_child(
-        &mut self,
+        child_arc: Arc<MyChildProcesses>,
         env_vars: &HashMap<String, String>,
     ) -> Result<(), Box<dyn std::error::Error>> {
+        log::info!("Monitoring child processes");
         let mut restart_actions = Vec::new();
-        for (index, process) in self.0.iter_mut().enumerate() {
+        for (index, child_process) in child_arc.0.iter().enumerate() {
             // restart policy not set
+            let process = child_process.read().await;
             if process.restart_limit == 0 {
                 log::info!("Restart policy not set for process: {:?}", process.path);
                 log::trace!("Restart policy not set for process: {:?}", process.path);
@@ -276,7 +280,6 @@ impl MyChildProcesses {
                     process.path,
                     process.exit_code
                 );
-
                 continue;
             }
 
@@ -287,9 +290,14 @@ impl MyChildProcesses {
                     process.exit_code
                 );
                 continue;
-            } else if let Some(child) = process.process.as_mut() {
+            } else if process.process.is_some() {
+                drop(process); // release read lock
+                let process = &mut child_arc.0[index].write().await;
+                let child = process.process.as_mut().unwrap();
+
                 match child.try_wait() {
                     Ok(Some(status)) => {
+                        // process.exit_code = status.code();
                         process.exit_code = status.code();
                         if process.restart_always_or_non_zero_exit {
                             log::info!(
@@ -308,6 +316,7 @@ impl MyChildProcesses {
                         log::error!("Error monitoring process: {:?}", e);
                     }
                 }
+                // drop lock
             } else {
                 log::info!("child process not found, scheduling restart");
                 // maybe panicked while spawning
@@ -315,8 +324,11 @@ impl MyChildProcesses {
             }
         }
 
+        let processes = &child_arc.0;
+
         for (index, status) in restart_actions {
-            let process = &mut self.0[index];
+            let process = &mut processes[index].write().await;
+            // let process = &mut self.0[index];
             if process.restarts < process.restart_limit {
                 process.restarts += 1;
                 log::info!(

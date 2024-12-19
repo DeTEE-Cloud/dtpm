@@ -26,11 +26,11 @@ async fn main() {
             println!("unsealed config");
             let _ = config.load_to_enclave();
             let mut mgr = manager.lock().await;
-            let mgr_clone = Arc::clone(&manager);
+            // let mgr_clone = Arc::clone(&manager);
             tokio::spawn(async move {
                 log::info!("spawning monitor manager");
                 // TODO: fix this deadlock
-                let _ = mgr_clone.lock().await.monitor_manager().await;
+                // let _ = mgr_clone.lock().await.monitor_manager().await;
             });
             mgr.set_config(config);
             let _ = mgr.spawn_processes().await;
@@ -41,11 +41,8 @@ async fn main() {
             mgr.kill_channel = Some(tx);
 
             let _tokio_monitor_handle = tokio::spawn(async move {
-                let mut child = child_process.write().await;
-                MyChildProcesses::monitor_processes(&mut child, &env, rx).await;
+                MyChildProcesses::monitor_processes(child_process, &env, rx).await;
                 log::info!("Monitor process exiting");
-                drop(child);
-                log::info!("child dropped");
             });
         }
 
