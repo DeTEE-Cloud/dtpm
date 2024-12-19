@@ -1,13 +1,27 @@
 use std::{
     collections::HashMap,
+    error::Error,
     os::unix::fs::PermissionsExt,
+    path::Path,
     process::{Child, Command},
     sync::Arc,
     time::Duration,
 };
 
+use derive_more::derive::{Add, AddAssign};
 use detee_shared::config::{Config, RestartPolicyType};
-use tokio::sync::Mutex;
+
+use fs_extra::dir::get_size;
+use tokio::{fs, sync::RwLock};
+
+use crate::manager_utils::{get_cpu_time_clock, show_if_stats};
+
+#[derive(Debug, Default, Clone, Copy, Add, AddAssign)]
+pub struct Resource {
+    cpu_time: f64,
+    disk_usage: u64,
+    current_disk_usage: u64,
+}
 
 #[derive(Debug, Default)]
 pub struct MyProcess {
@@ -27,13 +41,112 @@ pub struct MyChildProcesses(Vec<MyProcess>);
 #[derive(Debug, Default)]
 pub struct ProcessManager {
     pub manager_config: Option<Config>,
-    pub child_processes: Arc<Mutex<MyChildProcesses>>,
+    pub child_processes: Arc<RwLock<MyChildProcesses>>,
     pub env_vars: HashMap<String, String>,
-    pub monitor_handle: Option<tokio::task::JoinHandle<()>>,
+    total_consumed_resources: Resource,
+    initial_disk_usage: u64, // seal and save it on start
     pub kill_channel: Option<tokio::sync::mpsc::Sender<()>>,
     // metrics
     // logs
     // uptime
+}
+
+impl ProcessManager {
+    pub async fn measure_initial_disk_usage(&mut self) -> Result<(), Box<dyn Error>> {
+        log::info!("Measuring initial disk usage");
+        let mut disk_size = 0;
+
+        for entry in std::fs::read_dir("/").unwrap() {
+            let entry = entry.unwrap();
+            if entry.path() == Path::new("/dev") || entry.path() == Path::new("/host") {
+                continue;
+            }
+
+            if let Ok(entry_size) = get_size(entry.path()) {
+                disk_size += entry_size;
+            } else {
+                log::error!("Failed to get size of {:?}", entry.path());
+            }
+        }
+
+        log::info!("Initial disk size: {:?}", &disk_size);
+
+        self.initial_disk_usage = disk_size;
+        Ok(())
+    }
+
+    pub async fn monitor_manager(&mut self) -> Result<(), Box<dyn Error>> {
+        log::info!("Starting to Monitor resource usage");
+        loop {
+            self.total_consumed_resources += Self::monitor_resource_usage().await?;
+            println!(
+                "Total consumed cpu_time: {:?}",
+                // TODO: lock processmanager and write and release lock on each iteration
+                &self.total_consumed_resources.cpu_time
+            );
+        }
+    }
+
+    async fn monitor_resource_usage() -> Result<Resource, Box<dyn Error>> {
+        // log::info!("printing /proc/self");
+        // for entry in std::fs::read_dir("/proc/self").unwrap() {
+        //     let entry = entry.unwrap();
+        //     if entry.metadata().unwrap().is_dir() {
+        //         log::info!("/proc/self: {}", entry.path().display());
+        //     }
+        // }
+
+        // let maps = fs::read(format!("/proc/self/{child_pid}/maps"))
+        //     .await
+        //     .unwrap();
+        // let _maps_str = String::from_utf8_lossy(&maps);
+        // dbg!(_maps_str);
+        // let stat = fs::read(format!("/proc/self/{child_pid}/stat"))
+        //     .await
+        //     .unwrap();
+        // let _stat_str = String::from_utf8_lossy(&stat);
+        // dbg!(_stat_str);
+        // let cmdline = fs::read(format!("/proc/self/{child_pid}/cmdline"))
+        //     .await
+        //     .unwrap();
+        // let _cmdline_str = String::from_utf8_lossy(&cmdline);
+        // dbg!(_cmdline_str);
+        // let cpuinfo = fs::read(format!("/proc/{child_pid}/cpuinfo"))
+        //     .await
+        //     .unwrap();
+        // let _cpuinfo_str = String::from_utf8_lossy(&cpuinfo);
+        // dbg!(_cpuinfo_str);
+
+        if let Ok(_meminfo) = fs::read(format!("/proc/self/meminfo")).await {
+            // let meminfo_str = String::from_utf8(_meminfo).unwrap();
+            // dbg!(&meminfo_str);
+            // let lines = meminfo_str.lines().collect::<Vec<&str>>();
+            // dbg!(&lines);
+        }
+
+        let cputime = get_cpu_time_clock();
+        // println!("CPU time (u + k):      {:.6} s", cputime);
+
+        // let interfaces = pnet::datalink::interfaces();
+        // let iface = interfaces
+        //     .iter()
+        //     .find(|iface| iface.is_up() && !iface.is_loopback() && !iface.ips.is_empty());
+        // if let Some(iface) = iface {
+        //     show_if_stats(&iface.name).await?;
+        // }
+
+        // let bloat_path = format!("/opt/bloat{}.txt", cputime as u64);
+        // let mut file = fs::File::create(Path::new(bloat_path.as_str())).await?;
+        // file.write_all("a.".repeat(1024 * 1024 * 10).as_bytes())
+        //     .await?;
+
+        tokio::time::sleep(Duration::from_secs(1)).await;
+
+        Ok(Resource {
+            cpu_time: cputime,
+            ..Default::default()
+        })
+    }
 }
 
 impl ProcessManager {
@@ -79,7 +192,7 @@ impl ProcessManager {
                 })
                 .collect::<Vec<MyProcess>>();
 
-            self.child_processes = Arc::new(Mutex::new(MyChildProcesses(my_processes)));
+            self.child_processes = Arc::new(RwLock::new(MyChildProcesses(my_processes)));
         }
         Ok(())
     }
@@ -108,7 +221,7 @@ impl ProcessManager {
 
     pub async fn kill_all_child(&mut self) {
         log::info!("Killing all child processes");
-        let mut child_lock = self.child_processes.lock().await;
+        let mut child_lock = self.child_processes.write().await;
         log::trace!("got the lock on child_processes mutex: {:?}", &child_lock);
         for child in child_lock.0.iter_mut() {
             log::info!("Killing process: {:?}", child.path);
@@ -123,14 +236,14 @@ impl ProcessManager {
 
 impl MyChildProcesses {
     pub async fn monitor_processes(
-        &mut self,
+        child_mut: &mut MyChildProcesses,
         env_vars: &HashMap<String, String>,
         mut rx: tokio::sync::mpsc::Receiver<()>,
     ) {
         log::info!("Starting to Monitor child processes");
         loop {
             tokio::select! {
-                _ = self.monitor_uptime_restart_child(env_vars) => {
+                _ = MyChildProcesses::monitor_uptime_restart_child(child_mut, env_vars) => {
                     log::trace!("inside monitor_internal select arm");
                 },
                 _ = rx.recv() => {
@@ -139,10 +252,14 @@ impl MyChildProcesses {
                 }
             }
         }
+
         log::info!("Exiting monitor_processes loop");
     }
 
-    async fn monitor_uptime_restart_child(&mut self, env_vars: &HashMap<String, String>) {
+    async fn monitor_uptime_restart_child(
+        &mut self,
+        env_vars: &HashMap<String, String>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         let mut restart_actions = Vec::new();
         for (index, process) in self.0.iter_mut().enumerate() {
             // restart policy not set
@@ -234,5 +351,6 @@ impl MyChildProcesses {
 
         // thread::sleep(Duration::from_secs(1));
         tokio::time::sleep(Duration::from_secs(1)).await;
+        Ok(())
     }
 }

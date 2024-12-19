@@ -144,7 +144,7 @@ impl ConfigManagerPB for ManagerServer {
         let mut mgr = self.dtpm_state.lock().await;
         mgr.set_config(config);
 
-        // if the child process is already running, abort monitoring and killing all of its child
+        // if the child process is already running, abort restart monitoring and killing all of its child
         if let Some(abort_channel) = mgr.kill_channel.clone() {
             let _ = abort_channel.send(()).await;
             log::info!("Killed all child processes");
@@ -153,20 +153,19 @@ impl ConfigManagerPB for ManagerServer {
 
         let _ = mgr.spawn_processes().await;
 
-        // creating new tokio task for monitoring child processes
+        // creating new tokio task for restart monitoring child processes
         let env = mgr.env_vars.clone();
         let child_process = Arc::clone(&mgr.child_processes);
         let (tx, rx) = mpsc::channel(9);
         mgr.kill_channel = Some(tx);
 
-        let tokio_monitor_handle = tokio::spawn(async move {
-            let mut child = child_process.lock().await;
+        let _tokio_monitor_handle = tokio::spawn(async move {
+            let mut child = child_process.write().await;
             MyChildProcesses::monitor_processes(&mut child, &env, rx).await;
             log::info!("Monitor process exiting");
             drop(child);
             log::info!("child dropped");
         });
-        mgr.monitor_handle = Some(tokio_monitor_handle);
 
         Ok(tonic::Response::new(SetConfigResponsePB {
             status: "Ok".to_string(),

@@ -1,0 +1,67 @@
+use futures::stream::TryStreamExt;
+use libc::{clock_gettime, timespec, CLOCK_PROCESS_CPUTIME_ID};
+use rtnetlink::new_connection;
+// use rtnetlink::packet::link::nlas::Nla;
+use netlink_packet_route::link::LinkAttribute;
+// use netlink_packet_route::link::attribute::LinkAttribute;
+use std::error::Error;
+use std::mem;
+
+pub fn get_cpu_time_clock() -> f64 {
+    let mut ts: timespec = unsafe { mem::zeroed() };
+    let ret = unsafe { clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &mut ts) };
+    if ret != 0 {
+        eprintln!("Failed to get process CPU time");
+        0.0
+    } else {
+        ts.tv_sec as f64 + ts.tv_nsec as f64 / 1_000_000_000.0
+    }
+}
+
+pub async fn show_if_stats(iface_name: &str) -> Result<(), Box<dyn Error>> {
+    let (connection, handle, _) = new_connection()?;
+    tokio::spawn(connection);
+
+    let mut links = handle
+        .link()
+        .get()
+        .match_name(iface_name.to_string())
+        .execute();
+
+    if let Some(link) = links.try_next().await? {
+        let mut rx_bytes = None;
+        let mut tx_bytes = None;
+        let mut rx_packets = None;
+        let mut tx_packets = None;
+
+        for nla in link.attributes {
+            match nla {
+                LinkAttribute::Stats64(data) => {
+                    rx_packets = Some(data.rx_packets);
+                    tx_packets = Some(data.tx_packets);
+                    rx_bytes = Some(data.rx_bytes);
+                    tx_bytes = Some(data.tx_bytes);
+                }
+                LinkAttribute::Stats(data) => {
+                    rx_packets = Some(data.rx_packets as u64);
+                    tx_packets = Some(data.tx_packets as u64);
+                    rx_bytes = Some(data.rx_bytes as u64);
+                    tx_bytes = Some(data.tx_bytes as u64);
+                }
+                _ => {}
+            }
+        }
+
+        if let (Some(rx_bytes), Some(tx_bytes), Some(rx_packets), Some(tx_packets)) =
+            (rx_bytes, tx_bytes, rx_packets, tx_packets)
+        {
+            println!("RX bytes:              {:?} B", rx_bytes);
+            println!("TX bytes:              {:?} B", tx_bytes);
+            println!("RX packets:            {:?} pkt", rx_packets);
+            println!("TX packets:            {:?} pkt", tx_packets);
+        } else {
+            println!(" No statistics available");
+        }
+    }
+    Ok(())
+}
