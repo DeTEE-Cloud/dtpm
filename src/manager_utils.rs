@@ -1,10 +1,8 @@
+use anyhow::{anyhow, Error, Result};
 use futures::stream::TryStreamExt;
 use libc::{clock_gettime, timespec, CLOCK_PROCESS_CPUTIME_ID};
-use rtnetlink::new_connection;
-// use rtnetlink::packet::link::nlas::Nla;
 use netlink_packet_route::link::LinkAttribute;
-// use netlink_packet_route::link::attribute::LinkAttribute;
-use std::error::Error;
+use rtnetlink::new_connection;
 use std::mem;
 
 pub fn get_cpu_time_clock() -> f64 {
@@ -18,8 +16,8 @@ pub fn get_cpu_time_clock() -> f64 {
     }
 }
 
-pub async fn show_if_stats(iface_name: &str) -> Result<(), Box<dyn Error>> {
-    let (connection, handle, _) = new_connection()?;
+pub async fn show_if_stats(iface_name: &str) -> Result<(u64, u64)> {
+    let (connection, handle, _) = new_connection().map_err(Error::from)?;
     tokio::spawn(connection);
 
     let mut links = handle
@@ -52,16 +50,21 @@ pub async fn show_if_stats(iface_name: &str) -> Result<(), Box<dyn Error>> {
             }
         }
 
-        if let (Some(rx_bytes), Some(tx_bytes), Some(rx_packets), Some(tx_packets)) =
-            (rx_bytes, tx_bytes, rx_packets, tx_packets)
+        // if let (Some(rx_bytes), Some(tx_bytes), Some(rx_packets), Some(tx_packets)) =
+        if let (Some(rx_bytes), Some(tx_bytes), _, _) = (rx_bytes, tx_bytes, rx_packets, tx_packets)
         {
-            println!("RX bytes:              {:?} B", rx_bytes);
-            println!("TX bytes:              {:?} B", tx_bytes);
-            println!("RX packets:            {:?} pkt", rx_packets);
-            println!("TX packets:            {:?} pkt", tx_packets);
+            // println!("RX bytes:              {:?} B", rx_bytes);
+            // println!("TX bytes:              {:?} B", tx_bytes);
+            // println!("RX packets:            {:?} pkt", rx_packets);
+            // println!("TX packets:            {:?} pkt", tx_packets);
+
+            Ok((rx_bytes, tx_bytes))
         } else {
             println!(" No statistics available");
+            Err(anyhow!("No statistics available"))
         }
+    } else {
+        log::error!("LinkMessage not found");
+        Err(anyhow!("LinkMessage not found"))
     }
-    Ok(())
 }

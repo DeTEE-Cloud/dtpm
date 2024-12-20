@@ -173,7 +173,9 @@ impl ConfigManagerPB for ManagerServer {
         &self,
         _: tonic::Request<pb::Empty>,
     ) -> Result<tonic::Response<ManagerConfigPb>, tonic::Status> {
-        if let Some(current_config) = self.dtpm_state.read().await.manager_config.clone() {
+        let manager = self.dtpm_state.read().await;
+        dbg!(&manager.total_consumed_resources,);
+        if let Some(current_config) = manager.manager_config.clone() {
             let raw_config = &current_config.encode_to_vec()[..];
             let current_config = ManagerConfigPb::decode(raw_config)
                 .map_err(|e| tonic::Status::internal(format!("Decode error: {}", e)))?;

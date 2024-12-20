@@ -1,6 +1,5 @@
 use std::{
     collections::HashMap,
-    error::Error,
     os::unix::fs::PermissionsExt,
     path::Path,
     process::{Child, Command},
@@ -8,21 +7,23 @@ use std::{
     time::Duration,
 };
 
+use anyhow::{anyhow, Result};
 use derive_more::derive::{Add, AddAssign as AddAssignDerive};
-use derive_more::AddAssign;
 use detee_shared::config::{Config, RestartPolicyType};
 
 use fs_extra::dir::get_size;
 use tokio::{fs, sync::RwLock};
 
-use crate::manager_utils::get_cpu_time_clock;
-// use crate::manager_utils::show_if_stats;
+use crate::manager_utils::{get_cpu_time_clock, show_if_stats};
 
 #[derive(Debug, Default, Clone, Copy, Add, AddAssignDerive)]
 pub struct Resource {
     cpu_time: f64,
+    memory_usage: u64,
     disk_usage: u64,
     current_disk_usage: u64,
+    network_rx: u64,
+    network_tx: u64,
 }
 
 #[derive(Debug, Default)]
@@ -45,8 +46,8 @@ pub struct ProcessManager {
     pub manager_config: Option<Config>,
     pub child_processes: Arc<MyChildProcesses>,
     pub env_vars: HashMap<String, String>,
-    total_consumed_resources: RwLock<Resource>,
-    initial_disk_usage: u64, // seal and save it on start
+    pub total_consumed_resources: Resource,
+    pub initial_disk_usage: u64, // seal and save it on start
     pub kill_channel: Option<tokio::sync::mpsc::Sender<()>>,
     // metrics
     // logs
@@ -54,22 +55,10 @@ pub struct ProcessManager {
 }
 
 impl ProcessManager {
-    pub async fn measure_initial_disk_usage(&mut self) -> Result<(), Box<dyn Error>> {
+    pub async fn measure_initial_disk_usage(&mut self) -> Result<(), Box<dyn std::error::Error>> {
         log::info!("Measuring initial disk usage");
-        let mut disk_size = 0;
 
-        for entry in std::fs::read_dir("/").unwrap() {
-            let entry = entry.unwrap();
-            if entry.path() == Path::new("/dev") || entry.path() == Path::new("/host") {
-                continue;
-            }
-
-            if let Ok(entry_size) = get_size(entry.path()) {
-                disk_size += entry_size;
-            } else {
-                log::error!("Failed to get size of {:?}", entry.path());
-            }
-        }
+        let disk_size = compute_disk_usage()?;
 
         log::info!("Initial disk size: {:?}", &disk_size);
 
@@ -77,78 +66,147 @@ impl ProcessManager {
         Ok(())
     }
 
-    pub async fn monitor_manager(mgr: Arc<RwLock<ProcessManager>>) -> Result<(), Box<dyn Error>> {
+    pub async fn monitor_manager(
+        mgr: Arc<RwLock<ProcessManager>>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
         log::info!("Starting to Monitor resource usage");
+        let mut computing_resource = Resource::default();
+
+        let (cpu_ch_tx, mut cpu_ch_rx) = tokio::sync::mpsc::channel(10);
+        let (memory_ch_tx, mut memory_ch_rx) = tokio::sync::mpsc::channel(10);
+        let (net_ch_tx, mut net_ch_rx) = tokio::sync::mpsc::channel(10);
+        let (disk_ch_tx, mut disk_ch_rx) = tokio::sync::mpsc::channel(10);
+
+        let (state_update_ch_tx, mut state_update_ch_rx) = tokio::sync::mpsc::channel(10);
+
+        // cpu time
+        tokio::spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_secs(1));
+            loop {
+                interval.tick().await;
+                let _ = cpu_ch_tx.send(get_cpu_time_clock()).await;
+            }
+        });
+
+        // memory usage
+        tokio::spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_secs(2));
+            loop {
+                interval.tick().await;
+                if let Ok(mem_usage) = Self::monitor_memory_usage().await {
+                    let _ = memory_ch_tx.send(mem_usage).await;
+                }
+            }
+        });
+
+        // network usage
+        tokio::spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_secs(1));
+            loop {
+                interval.tick().await;
+                if let Ok(network_usage) = Self::network_resource_usage().await {
+                    let _ = net_ch_tx.send(network_usage).await;
+                }
+            }
+        });
+
+        // disk usage
+        tokio::spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_secs(10));
+            loop {
+                interval.tick().await;
+                if let Ok(disk_usage) = compute_disk_usage() {
+                    let _ = disk_ch_tx.send(disk_usage).await;
+                }
+            }
+        });
+
+        // state management
+        tokio::spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_secs(5));
+            loop {
+                interval.tick().await;
+                let _ = state_update_ch_tx.send(()).await;
+            }
+        });
+
         loop {
-            let mgr = mgr.read().await;
-            let mut total_consumed_resources = mgr.total_consumed_resources.write().await;
-            total_consumed_resources.add_assign(Self::monitor_resource_usage().await?);
-            println!(
-                "Total consumed cpu_time: {:?}",
-                total_consumed_resources.cpu_time
-            );
+            // log::info!("inside monitor_manager loop");
+            tokio::select! {
+                Some(data) = cpu_ch_rx.recv() => {
+                        // log::info!("inside cpu recv arm");
+                        computing_resource.cpu_time = data;
+                },
+                Some(data) = memory_ch_rx.recv() => {
+                        // log::info!("inside memory recv arm");
+                        computing_resource.memory_usage = data;
+                },
+                Some(data) = net_ch_rx.recv() => {
+                        // log::info!("inside network recv arm");
+                        computing_resource.network_rx = data.0;
+                        computing_resource.network_tx = data.1;
+                },
+                Some(data) = disk_ch_rx.recv() => {
+                        // log::info!("inside disk recv arm");
+                        computing_resource.current_disk_usage = data;
+                },
+                _ = state_update_ch_rx.recv() => {
+                    let mut mgr = mgr.write().await;
+                    mgr.total_consumed_resources.cpu_time = computing_resource.cpu_time;
+                    mgr.total_consumed_resources.memory_usage = computing_resource.memory_usage;
+                    mgr.total_consumed_resources.network_rx = computing_resource.network_rx;
+                    mgr.total_consumed_resources.network_tx = computing_resource.network_tx;
+                    mgr.total_consumed_resources.current_disk_usage = computing_resource.current_disk_usage;
+                    mgr.total_consumed_resources.disk_usage = mgr.total_consumed_resources.current_disk_usage - mgr.initial_disk_usage
+
+                }
+
+
+            };
         }
     }
 
-    async fn monitor_resource_usage() -> Result<Resource, Box<dyn Error>> {
-        // log::info!("printing /proc/self");
-        // for entry in std::fs::read_dir("/proc/self").unwrap() {
-        //     let entry = entry.unwrap();
-        //     if entry.metadata().unwrap().is_dir() {
-        //         log::info!("/proc/self: {}", entry.path().display());
-        //     }
-        // }
-
-        // let maps = fs::read(format!("/proc/self/{child_pid}/maps"))
-        //     .await
-        //     .unwrap();
-        // let _maps_str = String::from_utf8_lossy(&maps);
-        // dbg!(_maps_str);
-        // let stat = fs::read(format!("/proc/self/{child_pid}/stat"))
-        //     .await
-        //     .unwrap();
-        // let _stat_str = String::from_utf8_lossy(&stat);
-        // dbg!(_stat_str);
-        // let cmdline = fs::read(format!("/proc/self/{child_pid}/cmdline"))
-        //     .await
-        //     .unwrap();
-        // let _cmdline_str = String::from_utf8_lossy(&cmdline);
-        // dbg!(_cmdline_str);
-        // let cpuinfo = fs::read(format!("/proc/{child_pid}/cpuinfo"))
-        //     .await
-        //     .unwrap();
-        // let _cpuinfo_str = String::from_utf8_lossy(&cpuinfo);
-        // dbg!(_cpuinfo_str);
-
-        if let Ok(_meminfo) = fs::read("/proc/self/meminfo".to_string()).await {
-            // let meminfo_str = String::from_utf8(_meminfo).unwrap();
-            // dbg!(&meminfo_str);
-            // let lines = meminfo_str.lines().collect::<Vec<&str>>();
-            // dbg!(&lines);
-        }
-
-        let cputime = get_cpu_time_clock();
-        println!("CPU time (u + k):      {:.6} s", cputime);
-
-        // let interfaces = pnet::datalink::interfaces();
-        // let iface = interfaces
-        //     .iter()
-        //     .find(|iface| iface.is_up() && !iface.is_loopback() && !iface.ips.is_empty());
-        // if let Some(iface) = iface {
-        //     show_if_stats(&iface.name).await?;
-        // }
-
-        // let bloat_path = format!("/opt/bloat{}.txt", cputime as u64);
-        // let mut file = fs::File::create(Path::new(bloat_path.as_str())).await?;
-        // file.write_all("a.".repeat(1024 * 1024 * 10).as_bytes())
-        //     .await?;
+    async fn network_resource_usage() -> Result<(u64, u64)> {
+        let mut usage: Option<(u64, u64)> = None;
+        let interfaces = pnet::datalink::interfaces();
+        let iface = interfaces
+            .iter()
+            .find(|iface| iface.is_up() && !iface.is_loopback() && !iface.ips.is_empty());
+        if let Some(iface) = iface {
+            let usage_returned = show_if_stats(&iface.name).await?;
+            usage = Some(usage_returned);
+        };
 
         tokio::time::sleep(Duration::from_secs(1)).await;
+        if let Some((rx_bytes, tx_bytes)) = usage {
+            Ok((rx_bytes, tx_bytes))
+        } else {
+            Err(anyhow!("Interface Not found"))
+        }
+    }
 
-        Ok(Resource {
-            cpu_time: cputime,
-            ..Default::default()
-        })
+    async fn monitor_memory_usage() -> Result<u64> {
+        // TODO: fix memory usage its not chaing after child exits
+        let meminfo = fs::read_to_string("/proc/self/meminfo").await?;
+        let mut mem_total = 0;
+        let mut mem_free = 0;
+
+        for line in meminfo.lines() {
+            if line.starts_with("MemTotal:") {
+                let parts: Vec<&str> = line.split_whitespace().collect();
+                if parts.len() == 3 {
+                    mem_total = parts[1].parse::<u64>()?;
+                }
+            } else if line.starts_with("MemFree:") {
+                let parts: Vec<&str> = line.split_whitespace().collect();
+                if parts.len() == 3 {
+                    mem_free = parts[1].parse::<u64>()?;
+                }
+            }
+        }
+
+        let mem_used = mem_total - mem_free;
+        Ok(mem_used)
     }
 }
 
@@ -245,7 +303,7 @@ impl MyChildProcesses {
         env_vars: &HashMap<String, String>,
         mut rx: tokio::sync::mpsc::Receiver<()>,
     ) {
-        log::info!("Starting to Monitor child processes");
+        log::info!("Starting to Monitor restart child processes");
         loop {
             tokio::select! {
                 _ = MyChildProcesses::monitor_uptime_restart_child(Arc::clone(&child_mut), env_vars) => {
@@ -264,7 +322,7 @@ impl MyChildProcesses {
         child_arc: Arc<MyChildProcesses>,
         env_vars: &HashMap<String, String>,
     ) -> Result<(), Box<dyn std::error::Error>> {
-        log::info!("Monitoring child processes");
+        // log::info!("Monitoring child processes");
         let mut restart_actions = Vec::new();
         for (index, child_process) in child_arc.0.iter().enumerate() {
             // restart policy not set
@@ -367,4 +425,25 @@ impl MyChildProcesses {
         tokio::time::sleep(Duration::from_secs(1)).await;
         Ok(())
     }
+}
+
+pub fn compute_disk_usage() -> Result<u64> {
+    let mut disk_size = 0;
+
+    for entry in std::fs::read_dir("/")? {
+        let entry = entry?;
+        if entry.path() == Path::new("/dev")
+            || entry.path() == Path::new("/host")
+            || entry.path() == Path::new("/proc")
+        {
+            continue;
+        }
+
+        if let Ok(entry_size) = get_size(entry.path()) {
+            disk_size += entry_size;
+        } else {
+            log::error!("Failed to get size of {:?}", entry.path());
+        }
+    }
+    Ok(disk_size)
 }
