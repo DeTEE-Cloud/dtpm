@@ -590,11 +590,14 @@ dependencies = [
 [[package]]
 name = "detee-shared"
 version = "0.1.0"
+source = "git+ssh://git@gitea.detee.cloud/noormohammedb/detee-shared#e643da298fcf746565b9b11a3dd2d60a382cd846"
 dependencies = [
  "base64",
  "prost",
  "serde",
  "serde_yml",
+ "tonic",
+ "tonic-build",
 ]
 
 [[package]]

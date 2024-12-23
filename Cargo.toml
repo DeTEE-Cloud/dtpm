@@ -21,7 +21,6 @@ tower = "0.5.1"
 tower-http = "0.6.2"
 prost = "0.13.4"
 
-detee-shared = { path = "./detee-shared" }
 libc = "0.2.168"
 pnet = "0.35.0"
 fs_extra = "1.3.0"
@@ -30,7 +29,9 @@ futures = "0.3.31"
 netlink-packet-route = "0.19.0"
 derive_more = { version = "1.0.0", features = ["add", "add_assign"] }
 anyhow = "1.0.94"
-# detee-shared = { git = "ssh://git@gitea.detee.cloud/noormohammedb/detee-shared" }
+
+# detee-shared = { path = "../detee-shared" }
+detee-shared = { git = "ssh://git@gitea.detee.cloud/noormohammedb/detee-shared" }
 
 [build-dependencies]
 tonic-build = "0.12.3"

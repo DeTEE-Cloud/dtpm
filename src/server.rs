@@ -22,7 +22,7 @@ use crate::manager::MyChildProcesses;
 use crate::manager::ProcessManager;
 
 pub mod pb {
-    tonic::include_proto!("dtpm_proto");
+    pub use detee_shared::pb::*;
 }
 
 use pb::{
