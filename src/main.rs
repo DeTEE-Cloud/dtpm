@@ -6,7 +6,8 @@ use tokio::sync::{mpsc, RwLock};
 pub mod config;
 pub mod error;
 pub mod manager;
-pub mod manager_utils;
+pub mod monitor;
+pub mod monitor_utils;
 pub mod server;
 
 use crate::manager::ProcessManager;

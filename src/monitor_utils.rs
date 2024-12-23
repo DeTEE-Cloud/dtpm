@@ -1,9 +1,10 @@
 use anyhow::{anyhow, Error, Result};
+use fs_extra::dir::get_size;
 use futures::stream::TryStreamExt;
 use libc::{clock_gettime, timespec, CLOCK_PROCESS_CPUTIME_ID};
 use netlink_packet_route::link::LinkAttribute;
 use rtnetlink::new_connection;
-use std::mem;
+use std::{mem, path::Path};
 
 pub fn get_cpu_time_clock() -> f64 {
     let mut ts: timespec = unsafe { mem::zeroed() };
@@ -67,4 +68,25 @@ pub async fn show_if_stats(iface_name: &str) -> Result<(u64, u64)> {
         log::error!("LinkMessage not found");
         Err(anyhow!("LinkMessage not found"))
     }
+}
+
+pub fn compute_disk_usage() -> Result<u64> {
+    let mut disk_size = 0;
+
+    for entry in std::fs::read_dir("/")? {
+        let entry = entry?;
+        if entry.path() == Path::new("/dev")
+            || entry.path() == Path::new("/host")
+            || entry.path() == Path::new("/proc")
+        {
+            continue;
+        }
+
+        if let Ok(entry_size) = get_size(entry.path()) {
+            disk_size += entry_size;
+        } else {
+            log::error!("Failed to get size of {:?}", entry.path());
+        }
+    }
+    Ok(disk_size)
 }
