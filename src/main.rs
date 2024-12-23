@@ -24,16 +24,18 @@ async fn main() {
     let manager = Arc::new(RwLock::new(ProcessManager::default()));
     let _ = manager.write().await.measure_initial_disk_usage().await;
 
+    // monitoring resource usage in background
+    let mgr_clone = Arc::clone(&manager);
+    tokio::spawn(async move {
+        log::info!("spawning monitor manager");
+        let _ = ProcessManager::monitor_manager(mgr_clone).await;
+    });
+
     match Config::read_and_unseal_config() {
         Ok(config) => {
             println!("unsealed config");
             let _ = config.load_to_enclave();
             let mut mgr = manager.write().await;
-            let mgr_clone = Arc::clone(&manager);
-            tokio::spawn(async move {
-                log::info!("spawning monitor manager");
-                let _ = ProcessManager::monitor_manager(mgr_clone).await;
-            });
             mgr.set_config(config);
             let _ = mgr.spawn_processes().await;
             let env = mgr.env_vars.clone();
@@ -42,9 +44,9 @@ async fn main() {
             let (tx, rx) = mpsc::channel(9);
             mgr.kill_channel = Some(tx);
 
-            let _tokio_monitor_handle = tokio::spawn(async move {
+            tokio::spawn(async move {
+                log::info!("spawing restart process monitor");
                 MyChildProcesses::monitor_processes(child_process, &env, rx).await;
-                log::info!("Monitor process exiting");
             });
         }
 

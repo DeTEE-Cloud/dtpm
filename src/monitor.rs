@@ -76,7 +76,7 @@ impl ProcessManager {
 
         // state management
         tokio::spawn(async move {
-            let mut interval = tokio::time::interval(Duration::from_secs(5));
+            let mut interval = tokio::time::interval(Duration::from_secs(2));
             loop {
                 interval.tick().await;
                 let _ = state_update_ch_tx.send(()).await;
@@ -139,7 +139,6 @@ impl ProcessManager {
     }
 
     async fn monitor_memory_usage() -> Result<u64> {
-        // TODO: fix memory usage its not chaing after child exits
         let meminfo = fs::read_to_string("/proc/self/meminfo").await?;
         let mut mem_total = 0;
         let mut mem_free = 0;
@@ -172,8 +171,7 @@ impl MyChildProcesses {
         log::info!("Starting to Monitor restart child processes");
         loop {
             tokio::select! {
-                _ = MyChildProcesses::monitor_uptime_restart_child(Arc::clone(&child_mut), env_vars) => {
-                    log::trace!("inside monitor_internal select arm");
+                _ = MyChildProcesses::monitor_uptime_restart_child(Arc::clone(&child_mut), env_vars) => { log::trace!("inside monitor_processes MyChildProcesses::monitor_uptime_restart_child() select arm");
                 },
                 _ = rx.recv() => {
                     log::info!("Received kill signal. Killing all child processes");
@@ -223,7 +221,6 @@ impl MyChildProcesses {
 
                 match child.try_wait() {
                     Ok(Some(status)) => {
-                        // process.exit_code = status.code();
                         process.exit_code = status.code();
                         if process.restart_always_or_non_zero_exit {
                             log::info!(
@@ -254,7 +251,6 @@ impl MyChildProcesses {
 
         for (index, status) in restart_actions {
             let process = &mut processes[index].write().await;
-            // let process = &mut self.0[index];
             if process.restarts < process.restart_limit {
                 process.restarts += 1;
                 log::info!(
@@ -264,7 +260,6 @@ impl MyChildProcesses {
                     process.restart_limit
                 );
                 // TODO: fix me: if user delayes more on 1 child, it will effect all other child on this implementation
-                //               also it will effect monitoring of all child process on each second
                 log::info!(
                     "Restarting process after delay: {:?}",
                     process.restart_delay
@@ -287,7 +282,6 @@ impl MyChildProcesses {
             }
         }
 
-        // thread::sleep(Duration::from_secs(1));
         tokio::time::sleep(Duration::from_secs(1)).await;
         Ok(())
     }

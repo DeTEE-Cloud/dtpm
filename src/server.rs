@@ -55,8 +55,6 @@ impl ManagerServer {
     }
 
     pub async fn start(self) -> Result<(), Box<dyn std::error::Error>> {
-        // env_logger::init_from_env(env_logger::Env::default().default_filter_or("trace"));
-
         let allowed_pubkeys = vec![hex::decode(
             "7997DABC3688DCC5A6F49FA2C08BCF7C3FDA2F8613936943AE1DF8180F5D71A9",
         )?];
@@ -93,32 +91,36 @@ impl ManagerServer {
             tokio::spawn(async move {
                 let mut certificates = vec![];
 
-                let conn_new = tls_acceptor
+                match tls_acceptor
                     .accept_with(conn, |conn_info| {
                         if let Some(certs) = conn_info.peer_certificates() {
                             certificates.extend(certs.iter().cloned());
                         }
                     })
                     .await
-                    // TODO: handle error properly
-                    .unwrap();
+                {
+                    Ok(conn_new) => {
+                        let ext_layer =
+                            tower_http::add_extension::AddExtensionLayer::new(Arc::new(ConnInfo {
+                                addr,
+                                certificates,
+                            }));
 
-                let ext_layer =
-                    tower_http::add_extension::AddExtensionLayer::new(Arc::new(ConnInfo {
-                        addr,
-                        certificates,
-                    }));
+                        let svc_new = ServiceBuilder::new().layer(ext_layer).service(svc);
 
-                let svc_new = ServiceBuilder::new().layer(ext_layer).service(svc);
-
-                http.serve_connection(
-                    TokioIo::new(conn_new),
-                    TowerToHyperService::new(
-                        svc_new.map_request(|req: hyper::Request<_>| req.map(boxed)),
-                    ),
-                )
-                .await
-                .unwrap();
+                        let _ = http
+                            .serve_connection(
+                                TokioIo::new(conn_new),
+                                TowerToHyperService::new(
+                                    svc_new.map_request(|req: hyper::Request<_>| req.map(boxed)),
+                                ),
+                            )
+                            .await;
+                    }
+                    Err(e) => {
+                        eprintln!("Error accepting TLS connection: {}", e);
+                    }
+                }
             });
         }
     }
@@ -160,8 +162,8 @@ impl ConfigManagerPB for ManagerServer {
         mgr.kill_channel = Some(tx);
 
         let _tokio_monitor_handle = tokio::spawn(async move {
+            log::info!("spawing restart process monitor");
             MyChildProcesses::monitor_processes(child_process, &env, rx).await;
-            log::info!("Monitor process exiting");
         });
 
         Ok(tonic::Response::new(SetConfigResponsePB {
