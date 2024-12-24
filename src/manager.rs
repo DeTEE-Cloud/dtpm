@@ -42,9 +42,6 @@ pub struct ProcessManager {
     pub total_consumed_resources: Resource,
     pub initial_disk_usage: u64, // seal and save it on start
     pub kill_channel: Option<tokio::sync::mpsc::Sender<()>>,
-    // metrics
-    // logs
-    // uptime
 }
 
 impl ProcessManager {
@@ -100,9 +97,24 @@ impl ProcessManager {
         env_vars: &HashMap<String, String>,
     ) -> Result<(), Box<dyn std::error::Error>> {
         log::trace!("spawning process: {}", &process.path);
+        let program_name = process.path.split('/').last().unwrap_or(&process.path);
+        // TODO: implement grpc method to get those logs
         match Command::new(&process.path)
             .args(&process.arguments)
             .envs(env_vars.clone())
+            .stdout(
+                std::fs::OpenOptions::new()
+                    .append(true)
+                    .create(true)
+                    .open(format!("/host/{program_name}.out"))?,
+            )
+            .stderr(
+                std::fs::OpenOptions::new()
+                    .append(true)
+                    .create(true)
+                    .open(format!("/host/{program_name}.err"))
+                    .unwrap(),
+            )
             .spawn()
         {
             Ok(child) => {
@@ -133,5 +145,3 @@ impl ProcessManager {
         }
     }
 }
-
-impl MyChildProcesses {}

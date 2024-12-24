@@ -171,7 +171,8 @@ impl MyChildProcesses {
         log::info!("Starting to Monitor restart child processes");
         loop {
             tokio::select! {
-                _ = MyChildProcesses::monitor_uptime_restart_child(Arc::clone(&child_mut), env_vars) => { log::trace!("inside monitor_processes MyChildProcesses::monitor_uptime_restart_child() select arm");
+                _ = MyChildProcesses::monitor_uptime_restart_child(Arc::clone(&child_mut), env_vars) => {
+                    log::trace!("inside monitor_processes MyChildProcesses::monitor_uptime_restart_child() select arm");
                 },
                 _ = rx.recv() => {
                     log::info!("Received kill signal. Killing all child processes");
