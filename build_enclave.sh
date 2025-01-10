@@ -17,6 +17,7 @@ targets:
     copy:
       - files:
         - ../target/x86_64-unknown-linux-musl/release/dtpm
+        # - /root/myprogram_03
   - target: /lib
     copy:
       - files:

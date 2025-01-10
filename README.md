@@ -1,6 +1,5 @@
 # Detee enclave manager
 
-
 Generate mrsigner key
 
 ```
@@ -12,3 +11,7 @@ openssl genrsa -3 -out signing_key.pem 3072
 
 Before cargo build, run this for cargo to authenticate with Gitea:
 `eval "$(ssh-agent -s)" && ssh-add ~/.ssh/id_ed25519`
+
+> docker run --name dtpm-enclave-container -p 34500:34500 -p 8000:8000 -p 8001:8001 --device /dev/sgx/enclave --device /dev/sgx/provision -it -v .:/root/project-dtpm noormohammedb/occlum-packager:v2
+
+> cd ~/project-dtpm && ./build_enclave.sh --run

@@ -1,3 +1,5 @@
+use std::{collections::HashSet, path::Path};
+
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use detee_sgx::prelude::*;
 
@@ -12,8 +14,34 @@ pub trait DtpmExt: Sized {
 }
 impl DtpmExt for Config {
     /// validating the config fs is only have base64 encoded data
+    /// and binary of child processes included in enclave or config
     fn validate_config_and_save(&self) -> Result<(), ManagerError> {
         log::trace!("Validating config");
+
+        let fs_paths = self
+            .filesystem
+            .iter()
+            .map(|entry| &entry.path)
+            .collect::<HashSet<_>>();
+
+        let missing_binarys_in_config = self
+            .child_processes
+            .iter()
+            .filter(|child| !fs_paths.contains(&child.path))
+            .map(|child| child.path.clone())
+            .collect::<Vec<_>>();
+
+        if missing_binarys_in_config
+            .iter()
+            .any(|path| !Path::new(path).exists())
+        {
+            log::trace!("missing binary in config");
+            return Err(ManagerError::Config(format!(
+                "Missing filesystem in config and enclave: {:?}",
+                missing_binarys_in_config
+            )));
+        }
+
         if self
             .filesystem
             .iter()

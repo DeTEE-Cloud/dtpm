@@ -139,7 +139,9 @@ impl ConfigManagerPB for ManagerServer {
 
         if let Err(er) = config.validate_config_and_save() {
             log::error!("{:?}", er);
-            return Err(tonic::Status::internal("invalid config found"));
+            return Err(tonic::Status::internal(format!(
+                "invalid config found: {er}"
+            )));
         };
         config.load_to_enclave()?;
 
