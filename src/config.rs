@@ -13,8 +13,12 @@ pub trait DtpmExt: Sized {
     fn load_to_enclave(&self) -> Result<(), ManagerError>;
 }
 impl DtpmExt for Config {
-    /// validating the config fs is only have base64 encoded data
-    /// and binary of child processes included in enclave or config
+    /// Validates the config, ensuring the file system only contains base64 encoded
+    /// data and that all child process binaries are included in the config or packaged
+    /// in t enclave. Serializes the validated config to YAML, seals the data, and saves it.
+    ///
+    /// # Errors
+    /// Returns `ManagerError` if validation fails or there's an issue saving the config.
     fn validate_config_and_save(&self) -> Result<(), ManagerError> {
         log::trace!("Validating config");
 
