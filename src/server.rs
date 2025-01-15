@@ -18,7 +18,7 @@ use tower::ServiceBuilder;
 use tower::ServiceExt;
 
 use crate::config::DtpmExt;
-use crate::manager::MyChildProcesses;
+use crate::manager::ChildProcesses;
 use crate::manager::ProcessManager;
 
 pub mod pb {
@@ -165,7 +165,7 @@ impl ConfigManagerPB for ManagerServer {
 
         let _tokio_monitor_handle = tokio::spawn(async move {
             log::info!("spawing restart process monitor");
-            MyChildProcesses::monitor_processes(child_process, &env, rx).await;
+            ChildProcesses::monitor_processes(child_process, &env, rx).await;
         });
 
         Ok(tonic::Response::new(SetConfigResponsePB {

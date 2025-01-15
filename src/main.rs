@@ -1,5 +1,5 @@
 use detee_shared::config::Config;
-use manager::MyChildProcesses;
+use manager::ChildProcesses;
 use std::sync::Arc;
 use tokio::sync::{mpsc, RwLock};
 
@@ -46,7 +46,7 @@ async fn main() {
 
             tokio::spawn(async move {
                 log::info!("spawing restart process monitor");
-                MyChildProcesses::monitor_processes(child_process, &env, rx).await;
+                ChildProcesses::monitor_processes(child_process, &env, rx).await;
             });
         }
 

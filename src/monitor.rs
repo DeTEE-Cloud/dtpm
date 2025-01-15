@@ -3,7 +3,7 @@ use std::{collections::HashMap, sync::Arc, time::Duration};
 use tokio::{fs, sync::RwLock};
 
 use crate::{
-    manager::{MyChildProcesses, ProcessManager, Resource},
+    manager::{ChildProcesses, ProcessManager, Resource},
     monitor_utils::{compute_disk_usage, get_cpu_time_clock, show_if_stats},
 };
 
@@ -162,17 +162,17 @@ impl ProcessManager {
     }
 }
 
-impl MyChildProcesses {
+impl ChildProcesses {
     pub async fn monitor_processes(
-        child_mut: Arc<MyChildProcesses>,
+        child_mut: Arc<ChildProcesses>,
         env_vars: &HashMap<String, String>,
         mut rx: tokio::sync::mpsc::Receiver<()>,
     ) {
         log::info!("Starting to Monitor restart child processes");
         loop {
             tokio::select! {
-                _ = MyChildProcesses::monitor_uptime_restart_child(Arc::clone(&child_mut), env_vars) => {
-                    log::trace!("inside monitor_processes MyChildProcesses::monitor_uptime_restart_child() select arm");
+                _ = ChildProcesses::monitor_uptime_restart_child(Arc::clone(&child_mut), env_vars) => {
+                    log::trace!("inside monitor_processes ChildProcesses::monitor_uptime_restart_child() select arm");
                 },
                 _ = rx.recv() => {
                     log::info!("Received kill signal. Killing all child processes");
@@ -184,7 +184,7 @@ impl MyChildProcesses {
         log::info!("Exiting monitor_processes loop");
     }
     async fn monitor_uptime_restart_child(
-        child_arc: Arc<MyChildProcesses>,
+        child_arc: Arc<ChildProcesses>,
         env_vars: &HashMap<String, String>,
     ) -> Result<(), Box<dyn std::error::Error>> {
         // log::info!("Monitoring child processes");

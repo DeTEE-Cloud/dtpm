@@ -20,7 +20,7 @@ pub struct Resource {
 }
 
 #[derive(Debug, Default)]
-pub struct MyProcess {
+pub struct DtpmChild {
     pub process: Option<Child>,
     pub path: String,
     pub arguments: Vec<String>,
@@ -32,12 +32,12 @@ pub struct MyProcess {
 }
 
 #[derive(Debug, Default)]
-pub struct MyChildProcesses(pub Vec<RwLock<MyProcess>>);
+pub struct ChildProcesses(pub Vec<RwLock<DtpmChild>>);
 
 #[derive(Debug, Default)]
 pub struct ProcessManager {
     pub manager_config: Option<Config>,
-    pub child_processes: Arc<MyChildProcesses>,
+    pub child_processes: Arc<ChildProcesses>,
     pub env_vars: HashMap<String, String>,
     pub total_consumed_resources: Resource,
     pub initial_disk_usage: u64, // seal and save it on start
@@ -62,18 +62,20 @@ impl ProcessManager {
             let my_processes = conf
                 .child_processes
                 .iter()
-                .map(|ele| {
-                    log::trace!("setting executable permission: {:?}", &ele);
-                    let _ =
-                        std::fs::set_permissions(&ele.path, std::fs::Permissions::from_mode(0o755));
+                .map(|child| {
+                    log::trace!("setting executable permission: {:?}", &child);
+                    let _ = std::fs::set_permissions(
+                        &child.path,
+                        std::fs::Permissions::from_mode(0o100),
+                    );
 
-                    let mut process = MyProcess {
+                    let mut process = DtpmChild {
                         process: None,
-                        path: ele.path.clone(),
-                        arguments: ele.arguments.clone(),
-                        restart_delay: ele.restart.unwrap_or_default().delay_seconds,
-                        restart_limit: ele.restart.unwrap_or_default().max_retries,
-                        restart_always_or_non_zero_exit: ele.restart.as_ref().map_or(false, |r| {
+                        path: child.path.clone(),
+                        arguments: child.arguments.clone(),
+                        restart_delay: child.restart.unwrap_or_default().delay_seconds,
+                        restart_limit: child.restart.unwrap_or_default().max_retries,
+                        restart_always_or_non_zero_exit: child.restart.as_ref().is_some_and(|r| {
                             matches!(r.policy, Some(RestartPolicyType::Always(_)))
                         }),
                         ..Default::default()
@@ -85,15 +87,15 @@ impl ProcessManager {
                     }
                     RwLock::new(process)
                 })
-                .collect::<Vec<RwLock<MyProcess>>>();
+                .collect::<Vec<RwLock<DtpmChild>>>();
 
-            self.child_processes = Arc::new(MyChildProcesses(my_processes));
+            self.child_processes = Arc::new(ChildProcesses(my_processes));
         }
         Ok(())
     }
 
     pub fn spawn_process(
-        process: &mut MyProcess,
+        process: &mut DtpmChild,
         env_vars: &HashMap<String, String>,
     ) -> Result<(), Box<dyn std::error::Error>> {
         log::trace!("spawning process: {}", &process.path);
