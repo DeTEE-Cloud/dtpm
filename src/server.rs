@@ -25,7 +25,7 @@ pub mod pb {
     pub use detee_shared::pb::*;
 }
 
-use pb::{
+use pb::shared::{
     config_manager_server::{
         ConfigManager as ConfigManagerPB, ConfigManagerServer as ConfigManagerServerPB,
     },
@@ -55,9 +55,10 @@ impl ManagerServer {
     }
 
     pub async fn start(self) -> Result<(), Box<dyn std::error::Error>> {
-        let allowed_pubkeys = vec![hex::decode(
-            "7997DABC3688DCC5A6F49FA2C08BCF7C3FDA2F8613936943AE1DF8180F5D71A9",
-        )?];
+        // configure env in Occlum.json 
+        let pubkey_hex = std::env::var("PUB_KEY").expect("PUB_KEY must be set in env");
+
+        let allowed_pubkeys = vec![hex::decode(pubkey_hex)?];
 
         let ratls_config = RaTlsConfig::new().allow_cert_pubkeys(allowed_pubkeys);
 
@@ -175,7 +176,7 @@ impl ConfigManagerPB for ManagerServer {
 
     async fn get_config(
         &self,
-        _: tonic::Request<pb::Empty>,
+        _: tonic::Request<pb::shared::Empty>,
     ) -> Result<tonic::Response<ManagerConfigPb>, tonic::Status> {
         let manager = self.dtpm_state.read().await;
         dbg!(&manager.total_consumed_resources,);

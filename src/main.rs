@@ -18,7 +18,9 @@ const CONFIG_PATH: &str = "/host/manager_config.yaml";
 
 #[tokio::main]
 async fn main() {
-    env_logger::init_from_env(env_logger::Env::default().default_filter_or("info"));
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"))
+        .filter_module("dtpm", log::LevelFilter::Trace)
+        .init();
     println!("Detee manager running");
 
     let manager = Arc::new(RwLock::new(ProcessManager::default()));
