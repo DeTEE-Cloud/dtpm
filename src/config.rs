@@ -3,7 +3,7 @@ use std::{collections::HashSet, path::Path};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use detee_sgx::prelude::*;
 
-use detee_shared::config::{Config, FileContent};
+use detee_shared::pb_types::shared::{Config, FileContent};
 
 use crate::{error::ManagerError, CONFIG_PATH};
 
@@ -23,7 +23,7 @@ impl DtpmExt for Config {
         log::trace!("Validating config");
 
         let fs_paths = self
-            .filesystem
+            .filesystems
             .iter()
             .map(|entry| &entry.path)
             .collect::<HashSet<_>>();
@@ -47,7 +47,7 @@ impl DtpmExt for Config {
         }
 
         if self
-            .filesystem
+            .filesystems
             .iter()
             .any(|fs_entry| matches!(fs_entry.content, Some(FileContent::Path(_))))
         {
@@ -80,7 +80,7 @@ impl DtpmExt for Config {
     // loading the program into the enclave
     fn load_to_enclave(&self) -> Result<(), ManagerError> {
         log::info!("Loading config to enclave");
-        for entry in &self.filesystem {
+        for entry in &self.filesystems {
             if let Some(FileContent::Data(data)) = &entry.content {
                 let data = BASE64.decode(data).map_err(|e| {
                     ManagerError::Config(format!("Error decoding base64 data: {:?}", e))

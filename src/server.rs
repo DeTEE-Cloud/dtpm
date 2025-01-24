@@ -1,6 +1,6 @@
 use detee_sgx::prelude::*;
 use detee_sgx::RaTlsConfigBuilder;
-use detee_shared::config::Config;
+use detee_shared::pb_types::shared::Config;
 use hyper::server::conn::http2::Builder;
 use hyper_util::rt::TokioExecutor;
 use hyper_util::rt::TokioIo;
@@ -55,7 +55,7 @@ impl ManagerServer {
     }
 
     pub async fn start(self) -> Result<(), Box<dyn std::error::Error>> {
-        // configure env in Occlum.json 
+        // configure env in Occlum.json
         let pubkey_hex = std::env::var("PUB_KEY").expect("PUB_KEY must be set in env");
 
         let allowed_pubkeys = vec![hex::decode(pubkey_hex)?];
@@ -65,7 +65,8 @@ impl ManagerServer {
         let mut tls = ServerConfig::from_ratls_config(ratls_config)?;
         tls.alpn_protocols = vec![b"h2".to_vec()];
 
-        let svc = Routes::new(ConfigManagerServerPB::new(self)).prepare();
+        let svc = Routes::new(ConfigManagerServerPB::new(self).max_decoding_message_size(10240000))
+            .prepare();
 
         let http = Builder::new(TokioExecutor::new());
 

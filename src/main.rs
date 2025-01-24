@@ -1,4 +1,4 @@
-use detee_shared::config::Config;
+use detee_shared::pb_types::shared::Config;
 use manager::ChildProcesses;
 use std::sync::Arc;
 use tokio::sync::{mpsc, RwLock};

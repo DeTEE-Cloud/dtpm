@@ -1,6 +1,6 @@
 use anyhow::Result;
 use derive_more::derive::{Add, AddAssign as AddAssignDerive};
-use detee_shared::config::{Config, RestartPolicyType};
+use detee_shared::pb_types::shared::{Config, RestartPolicyType};
 use std::{
     collections::HashMap,
     os::unix::fs::PermissionsExt,
@@ -53,7 +53,7 @@ impl ProcessManager {
         if let Some(conf) = self.manager_config.as_ref() {
             log::info!("Starting to Spawn child processes");
             let env_vars: HashMap<_, _> = conf
-                .environment
+                .environments
                 .iter()
                 .map(|env| (env.name.to_string(), env.value.to_string()))
                 .collect();
@@ -99,7 +99,7 @@ impl ProcessManager {
         env_vars: &HashMap<String, String>,
     ) -> Result<(), Box<dyn std::error::Error>> {
         log::trace!("spawning process: {}", &process.path);
-        let program_name = process.path.split('/').last().unwrap_or(&process.path);
+        let program_name = process.path.split('/').next_back().unwrap_or(&process.path);
         // TODO: implement grpc method to get those logs
         match Command::new(&process.path)
             .args(&process.arguments)
