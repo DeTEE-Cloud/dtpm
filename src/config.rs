@@ -3,9 +3,7 @@ use std::{collections::HashSet, path::Path};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use detee_sgx::prelude::*;
 
-use detee_shared::types::shared::{Config, FileContent};
-
-use detee_shared::types::dtpm::DtpmConfig;
+use detee_shared::types::dtpm::{DtpmConfig, FileContent};
 
 use crate::{error::ManagerError, CONFIG_PATH};
 
@@ -16,21 +14,6 @@ pub trait DtpmExt: Sized {
 }
 
 impl DtpmExt for DtpmConfig {
-    fn validate_config_and_save(&self) -> Result<(), ManagerError> {
-        // TODO: implement this
-        todo!()
-    }
-    fn read_and_unseal_config() -> Result<Self, ManagerError> {
-        // TODO: implement this
-        todo!()
-    }
-    fn load_to_enclave(&self) -> Result<(), ManagerError> {
-        // TODO: implement this
-        todo!()
-    }
-}
-
-impl DtpmExt for Config {
     /// Validates the config, ensuring the file system only contains base64 encoded
     /// data and that all child process binaries are included in the config or packaged
     /// in t enclave. Serializes the validated config to YAML, seals the data, and saves it.
@@ -67,7 +50,7 @@ impl DtpmExt for Config {
         if self
             .filesystems
             .iter()
-            .any(|fs_entry| matches!(fs_entry.content, Some(FileContent::Path(_))))
+            .any(|fs_entry| matches!(fs_entry.content, FileContent::Path(_)))
         {
             log::trace!("found path content in config");
             return Err(ManagerError::Config(
@@ -99,7 +82,7 @@ impl DtpmExt for Config {
     fn load_to_enclave(&self) -> Result<(), ManagerError> {
         log::info!("Loading config to enclave");
         for entry in &self.filesystems {
-            if let Some(FileContent::Data(data)) = &entry.content {
+            if let FileContent::Data(data) = &entry.content {
                 let data = BASE64.decode(data).map_err(|e| {
                     ManagerError::Config(format!("Error decoding base64 data: {:?}", e))
                 })?;

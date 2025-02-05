@@ -1,4 +1,4 @@
-use detee_shared::types::shared::Config;
+use detee_shared::types::dtpm::DtpmConfig;
 use manager::ChildProcesses;
 use std::sync::Arc;
 use tokio::sync::{mpsc, RwLock};
@@ -33,7 +33,7 @@ async fn main() {
         let _ = ProcessManager::monitor_manager(mgr_clone).await;
     });
 
-    match Config::read_and_unseal_config() {
+    match DtpmConfig::read_and_unseal_config() {
         Ok(config) => {
             println!("unsealed config");
             let _ = config.load_to_enclave();

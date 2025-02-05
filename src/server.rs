@@ -1,6 +1,6 @@
 use detee_sgx::prelude::*;
 use detee_sgx::RaTlsConfigBuilder;
-use detee_shared::types::shared::Config;
+use detee_shared::pb::dtpm::DtpmConfigData;
 use hyper::server::conn::http2::Builder;
 use hyper_util::rt::TokioExecutor;
 use hyper_util::rt::TokioIo;
@@ -24,19 +24,13 @@ pub mod pb {
     pub use detee_shared::pb::*;
 }
 
-use pb::shared::{
-    config_manager_server::{
-        ConfigManager as ConfigManagerPB, ConfigManagerServer as ConfigManagerServerPB,
-    },
-    ManagerConfigPb, SetConfigResponse as SetConfigResponsePB,
-};
-
 use detee_shared::pb::dtpm::DtpmGetConfigReq;
 use detee_shared::pb::dtpm::DtpmGetConfigRes;
 use detee_shared::pb::dtpm::DtpmSetConfigReq;
 use detee_shared::pb::dtpm::DtpmSetConfigRes;
 
 use detee_shared::pb::dtpm::dtpm_config_manager_server::DtpmConfigManager;
+use detee_shared::pb::dtpm::dtpm_config_manager_server::DtpmConfigManagerServer;
 use detee_shared::types::dtpm::DtpmConfig;
 
 // my public key
@@ -72,8 +66,9 @@ impl ManagerServer {
         let mut tls = ServerConfig::from_ratls_config(ratls_config)?;
         tls.alpn_protocols = vec![b"h2".to_vec()];
 
-        let svc = Routes::new(ConfigManagerServerPB::new(self).max_decoding_message_size(10240000))
-            .prepare();
+        let svc =
+            Routes::new(DtpmConfigManagerServer::new(self).max_decoding_message_size(10240000))
+                .prepare();
 
         let http = Builder::new(TokioExecutor::new());
 
@@ -156,62 +151,6 @@ impl DtpmConfigManager for ManagerServer {
         config.load_to_enclave()?;
 
         let mut mgr = self.dtpm_state.write().await;
-        // mgr.set_config(config);
-
-        // if the child process is already running, abort restart monitoring and killing all of its child
-        if let Some(abort_channel) = mgr.kill_channel.clone() {
-            let _ = abort_channel.send(()).await;
-            log::info!("Killed all child processes");
-            mgr.kill_all_child().await;
-        }
-
-        let _ = mgr.spawn_processes().await;
-
-        // creating new tokio task for restart monitoring child processes
-        let env = mgr.env_vars.clone();
-        let child_process = Arc::clone(&mgr.child_processes);
-        let (tx, rx) = mpsc::channel(9);
-        mgr.kill_channel = Some(tx);
-
-        let _tokio_monitor_handle = tokio::spawn(async move {
-            log::info!("spawing restart process monitor");
-            ChildProcesses::monitor_processes(child_process, &env, rx).await;
-        });
-
-        // let foo = Ok(tonic::Response::new(SetConfigResponsePB {
-        //     status: "Ok".to_string(),
-        // }));
-
-        todo!()
-    }
-    async fn get_config(
-        &self,
-        _req: tonic::Request<DtpmGetConfigReq>,
-    ) -> Result<tonic::Response<DtpmGetConfigRes>, tonic::Status> {
-        todo!()
-    }
-}
-
-#[tonic::async_trait]
-impl ConfigManagerPB for ManagerServer {
-    async fn set_config(
-        &self,
-        request: tonic::Request<ManagerConfigPb>,
-    ) -> Result<tonic::Response<SetConfigResponsePB>, tonic::Status> {
-        log::info!("Received config");
-        let req_config = request.into_inner();
-        log::trace!("{:?}", req_config);
-        let config = Config::from(req_config);
-
-        if let Err(er) = config.validate_config_and_save() {
-            log::error!("{:?}", er);
-            return Err(tonic::Status::internal(format!(
-                "invalid config found: {er}"
-            )));
-        };
-        config.load_to_enclave()?;
-
-        let mut mgr = self.dtpm_state.write().await;
         mgr.set_config(config);
 
         // if the child process is already running, abort restart monitoring and killing all of its child
@@ -234,20 +173,22 @@ impl ConfigManagerPB for ManagerServer {
             ChildProcesses::monitor_processes(child_process, &env, rx).await;
         });
 
-        Ok(tonic::Response::new(SetConfigResponsePB {
+        Ok(tonic::Response::new(DtpmSetConfigRes {
             status: "Ok".to_string(),
+            error: "".to_string(),
         }))
     }
 
     async fn get_config(
         &self,
-        _: tonic::Request<pb::shared::Empty>,
-    ) -> Result<tonic::Response<ManagerConfigPb>, tonic::Status> {
+        _req: tonic::Request<DtpmGetConfigReq>,
+    ) -> Result<tonic::Response<DtpmGetConfigRes>, tonic::Status> {
         let manager = self.dtpm_state.read().await;
         dbg!(&manager.total_consumed_resources,);
         if let Some(current_config) = manager.manager_config.clone() {
-            let current_config = ManagerConfigPb::from(current_config);
-            Ok(tonic::Response::new(current_config))
+            let config_data = Some(DtpmConfigData::from(current_config));
+            let res = DtpmGetConfigRes { config_data };
+            Ok(tonic::Response::new(res))
         } else {
             Err(tonic::Status::internal("No config found"))
         }

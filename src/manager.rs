@@ -1,6 +1,5 @@
 use anyhow::Result;
 use derive_more::derive::{Add, AddAssign as AddAssignDerive};
-use detee_shared::types::shared::{Config, RestartPolicyType};
 use std::{
     collections::HashMap,
     os::unix::fs::PermissionsExt,
@@ -8,6 +7,8 @@ use std::{
     sync::Arc,
 };
 use tokio::sync::RwLock;
+
+use detee_shared::types::dtpm::{DtpmConfig, RestartPolicyType};
 
 #[derive(Debug, Default, Clone, Copy, Add, AddAssignDerive)]
 pub struct Resource {
@@ -36,7 +37,7 @@ pub struct ChildProcesses(pub Vec<RwLock<DtpmChild>>);
 
 #[derive(Debug, Default)]
 pub struct ProcessManager {
-    pub manager_config: Option<Config>,
+    pub manager_config: Option<DtpmConfig>,
     pub child_processes: Arc<ChildProcesses>,
     pub env_vars: HashMap<String, String>,
     pub total_consumed_resources: Resource,
@@ -45,7 +46,7 @@ pub struct ProcessManager {
 }
 
 impl ProcessManager {
-    pub fn set_config(&mut self, mgr_config: Config) {
+    pub fn set_config(&mut self, mgr_config: DtpmConfig) {
         self.manager_config.replace(mgr_config);
     }
 
