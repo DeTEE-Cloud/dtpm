@@ -5,6 +5,8 @@ use detee_sgx::prelude::*;
 
 use detee_shared::types::shared::{Config, FileContent};
 
+use detee_shared::types::dtpm::DtpmConfig;
+
 use crate::{error::ManagerError, CONFIG_PATH};
 
 pub trait DtpmExt: Sized {
@@ -12,6 +14,22 @@ pub trait DtpmExt: Sized {
     fn read_and_unseal_config() -> Result<Self, ManagerError>;
     fn load_to_enclave(&self) -> Result<(), ManagerError>;
 }
+
+impl DtpmExt for DtpmConfig {
+    fn validate_config_and_save(&self) -> Result<(), ManagerError> {
+        // TODO: implement this
+        todo!()
+    }
+    fn read_and_unseal_config() -> Result<Self, ManagerError> {
+        // TODO: implement this
+        todo!()
+    }
+    fn load_to_enclave(&self) -> Result<(), ManagerError> {
+        // TODO: implement this
+        todo!()
+    }
+}
+
 impl DtpmExt for Config {
     /// Validates the config, ensuring the file system only contains base64 encoded
     /// data and that all child process binaries are included in the config or packaged

@@ -31,6 +31,14 @@ use pb::shared::{
     ManagerConfigPb, SetConfigResponse as SetConfigResponsePB,
 };
 
+use detee_shared::pb::dtpm::DtpmGetConfigReq;
+use detee_shared::pb::dtpm::DtpmGetConfigRes;
+use detee_shared::pb::dtpm::DtpmSetConfigReq;
+use detee_shared::pb::dtpm::DtpmSetConfigRes;
+
+use detee_shared::pb::dtpm::dtpm_config_manager_server::DtpmConfigManager;
+use detee_shared::types::dtpm::DtpmConfig;
+
 // my public key
 // EB03E40BC2D404C7DAC1B6BB600DA424CC478D3D77A9818601E731E44D05AC9D
 
@@ -124,6 +132,63 @@ impl ManagerServer {
                 }
             });
         }
+    }
+}
+
+#[tonic::async_trait]
+impl DtpmConfigManager for ManagerServer {
+    async fn set_config(
+        &self,
+        req: tonic::Request<DtpmSetConfigReq>,
+    ) -> Result<tonic::Response<DtpmSetConfigRes>, tonic::Status> {
+        log::info!("Received config");
+        let req_data = req.into_inner();
+        log::trace!("{:?}", &req_data);
+        let config = req_data.config_data.unwrap_or_default();
+        let config = DtpmConfig::from(config);
+
+        if let Err(er) = config.validate_config_and_save() {
+            log::error!("{:?}", er);
+            return Err(tonic::Status::internal(format!(
+                "invalid config found: {er}"
+            )));
+        };
+        config.load_to_enclave()?;
+
+        let mut mgr = self.dtpm_state.write().await;
+        // mgr.set_config(config);
+
+        // if the child process is already running, abort restart monitoring and killing all of its child
+        if let Some(abort_channel) = mgr.kill_channel.clone() {
+            let _ = abort_channel.send(()).await;
+            log::info!("Killed all child processes");
+            mgr.kill_all_child().await;
+        }
+
+        let _ = mgr.spawn_processes().await;
+
+        // creating new tokio task for restart monitoring child processes
+        let env = mgr.env_vars.clone();
+        let child_process = Arc::clone(&mgr.child_processes);
+        let (tx, rx) = mpsc::channel(9);
+        mgr.kill_channel = Some(tx);
+
+        let _tokio_monitor_handle = tokio::spawn(async move {
+            log::info!("spawing restart process monitor");
+            ChildProcesses::monitor_processes(child_process, &env, rx).await;
+        });
+
+        // let foo = Ok(tonic::Response::new(SetConfigResponsePB {
+        //     status: "Ok".to_string(),
+        // }));
+
+        todo!()
+    }
+    async fn get_config(
+        &self,
+        _req: tonic::Request<DtpmGetConfigReq>,
+    ) -> Result<tonic::Response<DtpmGetConfigRes>, tonic::Status> {
+        todo!()
     }
 }
 

@@ -590,6 +590,7 @@ dependencies = [
 [[package]]
 name = "detee-shared"
 version = "0.1.0"
+source = "git+ssh://git@gitea.detee.cloud/noormohammedb/detee-shared#e9e4f1414a19ced769149585b624e66aace0750a"
 dependencies = [
  "base64",
  "prost",
