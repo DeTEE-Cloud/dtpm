@@ -1,11 +1,10 @@
 use detee_sgx::prelude::*;
 use detee_sgx::RaTlsConfigBuilder;
-use detee_shared::pb_types::shared::Config;
+use detee_shared::types::shared::Config;
 use hyper::server::conn::http2::Builder;
 use hyper_util::rt::TokioExecutor;
 use hyper_util::rt::TokioIo;
 use hyper_util::service::TowerToHyperService;
-use prost::Message;
 use rustls::pki_types::CertificateDer;
 use rustls::ServerConfig;
 use std::sync::Arc;
@@ -137,7 +136,7 @@ impl ConfigManagerPB for ManagerServer {
         log::info!("Received config");
         let req_config = request.into_inner();
         log::trace!("{:?}", req_config);
-        let config = Config::decode(&req_config.encode_to_vec()[..]).unwrap();
+        let config = Config::from(req_config);
 
         if let Err(er) = config.validate_config_and_save() {
             log::error!("{:?}", er);
@@ -182,9 +181,7 @@ impl ConfigManagerPB for ManagerServer {
         let manager = self.dtpm_state.read().await;
         dbg!(&manager.total_consumed_resources,);
         if let Some(current_config) = manager.manager_config.clone() {
-            let raw_config = &current_config.encode_to_vec()[..];
-            let current_config = ManagerConfigPb::decode(raw_config)
-                .map_err(|e| tonic::Status::internal(format!("Decode error: {}", e)))?;
+            let current_config = ManagerConfigPb::from(current_config);
             Ok(tonic::Response::new(current_config))
         } else {
             Err(tonic::Status::internal("No config found"))

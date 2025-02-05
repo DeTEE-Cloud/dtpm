@@ -1,6 +1,6 @@
 use anyhow::Result;
 use derive_more::derive::{Add, AddAssign as AddAssignDerive};
-use detee_shared::pb_types::shared::{Config, RestartPolicyType};
+use detee_shared::types::shared::{Config, RestartPolicyType};
 use std::{
     collections::HashMap,
     os::unix::fs::PermissionsExt,
