@@ -1,6 +1,6 @@
 use detee_sgx::prelude::*;
 use detee_sgx::RaTlsConfigBuilder;
-use detee_shared::pb::dtpm::DtpmConfigData;
+use detee_shared::sgx::pb::dtpm::DtpmConfigData;
 use hyper::server::conn::http2::Builder;
 use hyper_util::rt::TokioExecutor;
 use hyper_util::rt::TokioIo;
@@ -21,17 +21,17 @@ use crate::manager::ChildProcesses;
 use crate::manager::ProcessManager;
 
 pub mod pb {
-    pub use detee_shared::pb::*;
+    pub use detee_shared::sgx::pb::*;
 }
 
-use detee_shared::pb::dtpm::DtpmGetConfigReq;
-use detee_shared::pb::dtpm::DtpmGetConfigRes;
-use detee_shared::pb::dtpm::DtpmSetConfigReq;
-use detee_shared::pb::dtpm::DtpmSetConfigRes;
+use detee_shared::sgx::pb::dtpm::DtpmGetConfigReq;
+use detee_shared::sgx::pb::dtpm::DtpmGetConfigRes;
+use detee_shared::sgx::pb::dtpm::DtpmSetConfigReq;
+use detee_shared::sgx::pb::dtpm::DtpmSetConfigRes;
 
-use detee_shared::pb::dtpm::dtpm_config_manager_server::DtpmConfigManager;
-use detee_shared::pb::dtpm::dtpm_config_manager_server::DtpmConfigManagerServer;
-use detee_shared::types::dtpm::DtpmConfig;
+use detee_shared::sgx::pb::dtpm::dtpm_config_manager_server::DtpmConfigManager;
+use detee_shared::sgx::pb::dtpm::dtpm_config_manager_server::DtpmConfigManagerServer;
+use detee_shared::sgx::types::dtpm::DtpmConfig;
 
 // my public key
 // EB03E40BC2D404C7DAC1B6BB600DA424CC478D3D77A9818601E731E44D05AC9D

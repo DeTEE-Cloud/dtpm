@@ -3,7 +3,7 @@ use std::{collections::HashSet, path::Path};
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use detee_sgx::prelude::*;
 
-use detee_shared::types::dtpm::{DtpmConfig, FileContent};
+use detee_shared::sgx::types::dtpm::{DtpmConfig, FileContent};
 
 use crate::{error::ManagerError, CONFIG_PATH};
 

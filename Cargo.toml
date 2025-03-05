@@ -30,7 +30,7 @@ netlink-packet-route = "0.19.0"
 derive_more = { version = "1.0.0", features = ["add", "add_assign"] }
 anyhow = "1.0.94"
 
-detee-shared = { git = "ssh://git@gitea.detee.cloud/noormohammedb/detee-shared" }
+detee-shared = { git = "ssh://git@gitea.detee.cloud/noormohammedb/detee-shared", branch = "stable_01" }
 # detee-shared = { path = "../detee-shared" }
 
 [build-dependencies]

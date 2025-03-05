@@ -8,7 +8,7 @@ use std::{
 };
 use tokio::sync::RwLock;
 
-use detee_shared::types::dtpm::{DtpmConfig, RestartPolicyType};
+use detee_shared::sgx::types::dtpm::{DtpmConfig, RestartPolicyType};
 
 #[derive(Debug, Default, Clone, Copy, Add, AddAssignDerive)]
 pub struct Resource {

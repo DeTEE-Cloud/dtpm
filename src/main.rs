@@ -1,4 +1,4 @@
-use detee_shared::types::dtpm::DtpmConfig;
+use detee_shared::sgx::types::dtpm::DtpmConfig;
 use manager::ChildProcesses;
 use std::sync::Arc;
 use tokio::sync::{mpsc, RwLock};
