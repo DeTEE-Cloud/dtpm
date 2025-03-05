@@ -14,4 +14,5 @@ Before cargo build, run this for cargo to authenticate with Gitea:
 
 > docker run --name dtpm-enclave-container -p 34500:34500 -p 8000:8000 -p 8001:8001 --device /dev/sgx/enclave --device /dev/sgx/provision -it -v .:/root/project-dtpm noormohammedb/occlum-packager:v2
 
+`apt remove protobuf-compiler -y; wget -O /tmp/protoc.zip https://github.com/protocolbuffers/protobuf/releases/download/v30.0/protoc-30.0-linux-x86_64.zip && unzip /tmp/protoc.zip -d /tmp &&  mv /tmp/bin/protoc /usr/bin/`
 > cd ~/project-dtpm && ./build_enclave.sh --run

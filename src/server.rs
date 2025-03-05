@@ -56,8 +56,11 @@ impl ManagerServer {
     }
 
     pub async fn start(self) -> Result<(), Box<dyn std::error::Error>> {
-        // configure env in Occlum.json
-        let pubkey_hex = std::env::var("PUB_KEY").expect("PUB_KEY must be set in env");
+        let pubkey_hex = std::env::var("PUB_KEY").unwrap_or_else(|_| {
+            std::env::args()
+                .nth(1)
+                .expect("PUB_KEY must be set in env or provided as the first argument")
+        });
 
         let allowed_pubkeys = vec![hex::decode(pubkey_hex)?];
 
