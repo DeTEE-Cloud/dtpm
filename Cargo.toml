@@ -6,9 +6,9 @@ edition = "2021"
 [dependencies]
 serde = { version = "1.0.215", features = ["derive"] }
 serde_yml = "0.0.12"
-detee-sgx = { git = "ssh://git@gitea.detee.cloud/noormohammedb/detee-sgx" , branch = "hybrid-quote-verification", features = ["ratls", "dcap", "sealing"] }
+detee-sgx = { git = "ssh://git@gitea.detee.cloud/testnet/detee-sgx" , branch = "hratls", features = ["hratls", "dcap", "sealing"] }
 rustls = "0.23.19"
-tokio = { version = "1.42.0", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1.42.0", features = ["macros", "rt-multi-thread", "fs"] }
 hex = "0.4.3"
 env_logger = "0.11.5"
 log = "0.4.22"
@@ -18,7 +18,7 @@ hyper = "1.5.1"
 hyper-util = "0.1.10"
 tokio-rustls = "0.26.1"
 tower = "0.5.1"
-tower-http = "0.6.2"
+tower-http = { version = "0.6.2", features = ["add-extension"] }
 prost = "0.13.4"
 
 libc = "0.2.168"
@@ -30,7 +30,7 @@ netlink-packet-route = "0.19.0"
 derive_more = { version = "1.0.0", features = ["add", "add_assign"] }
 anyhow = "1.0.94"
 
-detee-shared = { git = "ssh://git@gitea.detee.cloud/noormohammedb/detee-shared", branch = "stable_01" }
+detee-shared = { git = "ssh://git@gitea.detee.cloud/testnet/proto", branch = "main" }
 # detee-shared = { path = "../detee-shared" }
 
 [build-dependencies]

@@ -1,6 +1,6 @@
 use detee_sgx::prelude::*;
-use detee_sgx::RaTlsConfigBuilder;
-use detee_shared::sgx::pb::dtpm::DtpmConfigData;
+use detee_sgx::HRaTlsConfigBuilder;
+use detee_shared::sgx::pb::dtpm_proto::DtpmConfigData;
 use hyper::server::conn::http2::Builder;
 use hyper_util::rt::TokioExecutor;
 use hyper_util::rt::TokioIo;
@@ -20,17 +20,11 @@ use crate::config::DtpmExt;
 use crate::manager::ChildProcesses;
 use crate::manager::ProcessManager;
 
-pub mod pb {
-    pub use detee_shared::sgx::pb::*;
-}
-
-use detee_shared::sgx::pb::dtpm::DtpmGetConfigReq;
-use detee_shared::sgx::pb::dtpm::DtpmGetConfigRes;
-use detee_shared::sgx::pb::dtpm::DtpmSetConfigReq;
-use detee_shared::sgx::pb::dtpm::DtpmSetConfigRes;
-
-use detee_shared::sgx::pb::dtpm::dtpm_config_manager_server::DtpmConfigManager;
-use detee_shared::sgx::pb::dtpm::dtpm_config_manager_server::DtpmConfigManagerServer;
+use detee_shared::common_proto::Empty;
+use detee_shared::sgx::pb::dtpm_proto::dtpm_config_manager_server::{
+    DtpmConfigManager, DtpmConfigManagerServer,
+};
+use detee_shared::sgx::pb::dtpm_proto::{DtpmGetConfigRes, DtpmSetConfigReq, DtpmSetConfigRes};
 use detee_shared::sgx::types::dtpm::DtpmConfig;
 
 // my public key
@@ -64,9 +58,11 @@ impl ManagerServer {
 
         let allowed_pubkeys = vec![hex::decode(pubkey_hex)?];
 
-        let ratls_config = RaTlsConfig::new().allow_cert_pubkeys(allowed_pubkeys);
+        let hratls_config = Arc::new(std::sync::RwLock::new(
+            HRaTlsConfig::new().allow_cert_pubkeys(allowed_pubkeys),
+        ));
 
-        let mut tls = ServerConfig::from_ratls_config(ratls_config)?;
+        let mut tls = ServerConfig::from_hratls_config(hratls_config)?;
         tls.alpn_protocols = vec![b"h2".to_vec()];
 
         let svc =
@@ -184,7 +180,7 @@ impl DtpmConfigManager for ManagerServer {
 
     async fn get_config(
         &self,
-        _req: tonic::Request<DtpmGetConfigReq>,
+        _req: tonic::Request<Empty>,
     ) -> Result<tonic::Response<DtpmGetConfigRes>, tonic::Status> {
         let manager = self.dtpm_state.read().await;
         dbg!(&manager.total_consumed_resources,);
